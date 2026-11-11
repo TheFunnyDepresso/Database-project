@@ -8,11 +8,13 @@ CREATE TABLE staff_members (
     employed_from date,
     employed_until date,
     password_hash varchar(255),
-    PRIMARY KEY (id_staff_member)
+    primary key (id_staff_member)
 );
 
-CREATE TABLE staff_building_assignment (
-    id_staff_member bigint
+CREATE TABLE staff_building_assignments (
+    id_staff_member bigint,
+    id_building bigint,
+    primary key (id_staff_member, id_building)
 );
 
 CREATE TABLE block_records (
@@ -20,7 +22,7 @@ CREATE TABLE block_records (
     action varchar(10),
     occurred_at timestamp,
     cause varchar(255),
-    PRIMARY KEY (id_staff_member, occurred_at)
+    primary key (id_staff_member, occurred_at)
 );
 
 CREATE TABLE staff_payments (
@@ -29,21 +31,21 @@ CREATE TABLE staff_payments (
     currency character(3),
     paid_on date,
     account_number varchar(255),
-    PRIMARY KEY (id_staff_member, paid_on)
+    primary key (id_staff_member, paid_on)
 );
 
 CREATE TABLE staff_roles (
     id_staff_role bigint generated always as identity,
     name varchar(255),
-    PRIMARY KEY (id_staff_role)
+    primary key (id_staff_role)
 );
 
-CREATE TABLE staff_role_assignment (
+CREATE TABLE staff_role_assignments (
     id_staff_member bigint,
     id_staff_role bigint,
     starts_on date,
     ends_on date,
-    PRIMARY KEY (id_staff_role, id_staff_member)
+    primary key (id_staff_role, id_staff_member)
 )
 
 

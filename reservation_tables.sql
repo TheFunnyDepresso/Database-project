@@ -1,4 +1,4 @@
-CREATE TABLE single_reservation (
+CREATE TABLE single_reservations (
     id_single_reservation bigint generated always as identity,
     starts_at timestamp,
     ends_at timestamp,
@@ -10,33 +10,37 @@ CREATE TABLE single_reservation (
     cancel_reason varchar(255),
     cancelled_by_kind varchar(10),
     repeat_date date
+    primary key (id_single_reservation)
 );
 
-CREATE TYPE reservation_status AS ENUM (
+CREATE TYPE reservation_statuses AS ENUM (
     'confirmed',
     'cancelled',
     'completed'
 );
 
-CREATE TABLE periodic_reservation (
+CREATE TABLE periodic_reservations (
     id_periodic_reservation bigint generated always as identity,
     start_time time,
     end_time time,
     starts_on date,
     ends_on date,
-    weekday smallint
+    weekday smallint,
+    primary key (id_periodic_reservation)
 );
 
-CREATE TABLE excluded_date (
+CREATE TABLE excluded_dates (
     id_periodic_reservation bigint,
     excluded_on date,
     reason varchar(255),
-    PRIMARY KEY (id_periodic_reservation, excluded_on)
+    primary key (id_periodic_reservation, excluded_on)
 );
 
-CREATE TABLE reservation_request (
+CREATE TABLE reservation_requests (
+    id_reservation_request bigint generated always as identity,
     starts_at timestamp,
-    ends_at timestamp
+    ends_at timestamp,
+    primary key (id_reservation_request)
 );
 
 

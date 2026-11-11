@@ -4,7 +4,8 @@ CREATE TABLE buildings (
     address varchar(100),
     time_zone varchar(64),
     description text,
-    retired_on date
+    retired_on date,
+    primary key (id_building)
 );
 
 CREATE TABLE floors (
@@ -31,14 +32,16 @@ CREATE TABLE spaces (
     name varchar(100),
     capacity integer,
     description text,
-    retired_on date
+    retired_on date,
+    primary key (id_space)
 );
 
 CREATE TABLE space_types (
     id_space_type bigint generated always as identity ,
     name character varying(100),
     description text,
-    retired_on date
+    retired_on date,
+    primary key (id_space_type)
 );
 
 CREATE TABLE opening_hours (
@@ -47,29 +50,34 @@ CREATE TABLE opening_hours (
     weekday smallint,
     opens_at time,
     closes_at time,
-    valid_from date
+    valid_from date,
+    primary key (id_opening_hour)
 );
 
-CREATE TABLE closed_day (
+CREATE TABLE closed_days (
     id_closed_day bigint generated always as identity,
     id_building integer,
     closed_on date,
-    reason character varying(255)
+    reason character varying(255),
+    primary key (id_closed_day)
 );
 
-CREATE TABLE outline (
-    id_outline bigint generated always as identity
+CREATE TABLE outlines (
+    id_outline bigint generated always as identity,
+    primary key (id_outline)
 );
 
-CREATE TABLE space_token_cost (
+CREATE TABLE space_token_costs (
     id_space integer,
     tokens_per_minute integer,
-    valid_from date
+    valid_from date,
+    primary key (id_space, valid_from)
 );
 
-CREATE TABLE out_of_order_period (
+CREATE TABLE out_of_order_periods (
     space_id integer,
     starts_at timestamp,
     ends_at timestamp,
-    reason varchar(255)
+    reason varchar(255),
+    primary key (space_id, starts_at, ends_at)
 );
