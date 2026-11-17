@@ -1,0 +1,13 @@
+CREATE TABLE invoices();
+CREATE TABLE subscriptions();
+CREATE TABLE invoice_items();
+CREATE TABLE tiers();
+CREATE TABLE subscription_months();
+CREATE TABLE payments();
+CREATE TABLE refunds();
+CREATE TABLE tier_allowances();
+CREATE TABLE tier_prices();
+CREATE TABLE token_purchases();
+CREATE TABLE payment_methods();
+CREATE TABLE token_balance_entries();
+CREATE TABLE token_prices();
