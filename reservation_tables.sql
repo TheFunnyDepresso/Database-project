@@ -10,7 +10,7 @@ CREATE TABLE single_reservations (
     cancel_reason varchar(255),
     cancelled_by_kind varchar(10),
     repeat_date date
-    primary key (id_single_reservation)
+    PRIMARY KEY (id_single_reservation)
 );
 
 CREATE TYPE reservation_statuses AS ENUM (
@@ -26,21 +26,21 @@ CREATE TABLE periodic_reservations (
     starts_on date,
     ends_on date,
     weekday smallint,
-    primary key (id_periodic_reservation)
+    PRIMARY KEY (id_periodic_reservation)
 );
 
 CREATE TABLE excluded_dates (
     id_periodic_reservation bigint,
     excluded_on date,
     reason varchar(255),
-    primary key (id_periodic_reservation, excluded_on)
+    PRIMARY KEY (id_periodic_reservation, excluded_on)
 );
 
 CREATE TABLE reservation_requests (
     id_reservation_request bigint generated always as identity,
     starts_at timestamp,
     ends_at timestamp,
-    primary key (id_reservation_request)
+    PRIMARY KEY (id_reservation_request)
 );
 
 
