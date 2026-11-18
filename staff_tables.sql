@@ -14,8 +14,7 @@ CREATE TABLE staff_members (
 CREATE TABLE staff_building_assignments (
     id_staff_member bigint,
     id_building bigint,
-    PRIMARY KEY (id_staff_member, id_building),
-    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) 
+    PRIMARY KEY (id_staff_member, id_building)
 );
 
 CREATE TABLE block_records (

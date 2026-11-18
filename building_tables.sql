@@ -17,8 +17,7 @@ CREATE TABLE floors (
     id_building integer,
     floor_number integer,
     retired_on date,
-    PRIMARY KEY (id_building, floor_number),
-    FOREIGN KEY(id_building) REFERENCES buildings(id_building)
+    PRIMARY KEY (id_building, floor_number)
 );
 
 CREATE TABLE rooms (
@@ -26,8 +25,7 @@ CREATE TABLE rooms (
     floor_number integer,
     room_number varchar(20),
     retired_on date,
-    PRIMARY KEY (id_building, floor_number, room_number),
-    FOREIGN KEY (id_building, floor_number) REFERENCES floors(id_building, floor_number)
+    PRIMARY KEY (id_building, floor_number, room_number)
 );
 
 CREATE TABLE space_types (
@@ -48,9 +46,7 @@ CREATE TABLE spaces (
     capacity integer,
     description text,
     retired_on date,
-    PRIMARY KEY (id_space),
-    FOREIGN KEY (id_building, floor_number, room_number) REFERENCES rooms(id_building, floor_number, room_number),
-    FOREIGN KEY (id_space_type) REFERENCES space_types(id_space_type)
+    PRIMARY KEY (id_space)
 );
 
 
@@ -61,8 +57,7 @@ CREATE TABLE opening_hours (
     opens_at time,
     closes_at time,
     valid_from date,
-    PRIMARY KEY (id_opening_hour),
-    FOREIGN KEY (id_building) REFERENCES buildings(id_building)
+    PRIMARY KEY (id_opening_hour)
 );
 
 CREATE TABLE closed_days (
@@ -70,23 +65,20 @@ CREATE TABLE closed_days (
     id_building integer,
     closed_on date,
     reason character varying(255),
-    PRIMARY KEY (id_closed_day),
-    FOREIGN KEY (id_building) REFERENCES buildings(id_building)
+    PRIMARY KEY (id_closed_day)
 );
 
 CREATE TABLE space_token_costs (
     id_space integer,
     tokens_per_minute integer,
     valid_from date,
-    PRIMARY KEY (id_space, valid_from),
-    FOREIGN KEY (id_space) REFERENCES spaces(id_space)
+    PRIMARY KEY (id_space, valid_from)
 );
 
 CREATE TABLE out_of_order_periods (
-    space_id integer,
+    id_space integer,
     starts_at timestamp,
     ends_at timestamp,
     reason varchar(255),
-    PRIMARY KEY (space_id, starts_at, ends_at),
-    FOREIGN KEY (id_space) REFERENCES spaces(id_space)
+    PRIMARY KEY (id_space, starts_at, ends_at)
 );
