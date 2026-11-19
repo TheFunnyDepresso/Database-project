@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="SqlDialectMappings">
+    <file url="file://$PROJECT_DIR$/access_tables.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/building_tables.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/client_tables.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/payment_tables.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/reservation_tables.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/setting_foreign_keys.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/staff_tables.sql" dialect="PostgreSQL" />
