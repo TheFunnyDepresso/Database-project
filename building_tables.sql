@@ -83,10 +83,10 @@ CREATE TABLE space_token_costs (
 );
 
 CREATE TABLE out_of_order_periods (
-    space_id integer,
+    id_space integer,
     starts_at timestamp,
     ends_at timestamp,
     reason varchar(255),
-    PRIMARY KEY (space_id, starts_at, ends_at),
+    PRIMARY KEY (id_space, starts_at, ends_at),
     FOREIGN KEY (id_space) REFERENCES spaces(id_space)
 );
