@@ -1,3 +1,5 @@
+BEGIN;
+
 CREATE TYPE request_status AS ENUM (
     'pending',
     'granted',
@@ -20,20 +22,20 @@ CREATE TABLE accesses_grant(
     PRIMARY KEY (id_accesses_grant)
 );
 
-CREATE TABLE entry_logs(
-    id_entry_log bigint generated always as identity,
-    id_access_token bigint not null,
-    occurred_at timestamp,
-    PRIMARY KEY (id_entry_log),
-    FOREIGN KEY (id_access_token) REFERENCES access_tokens(id_access_token)
-);
-
 CREATE TABLE access_tokens(
     id_access_token bigint generated always as identity,
     token_hash varchar(255),
     issued_at timestamp,
     expires_at timestamp,
     PRIMARY KEY (id_access_token)
+);
+
+CREATE TABLE entry_logs(
+    id_entry_log bigint generated always as identity,
+    id_access_token bigint not null,
+    occurred_at timestamp,
+    PRIMARY KEY (id_entry_log),
+    FOREIGN KEY (id_access_token) REFERENCES access_tokens(id_access_token)
 );
 
 CREATE TABLE access_requests(
@@ -44,3 +46,5 @@ CREATE TABLE access_requests(
     PRIMARY KEY (id_access_requests),
     FOREIGN KEY (id_request) REFERENCES requests(id_request)
 );
+
+COMMIT;

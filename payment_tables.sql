@@ -1,3 +1,5 @@
+BEGIN TRANSACTION;
+
 CREATE TABLE invoices(
     id_invoice bigint generated always as identity not null unique,
     id_client bigint,
@@ -123,3 +125,5 @@ CREATE TABLE token_prices(
     valid_from date,
     PRIMARY KEY (id_token_price)
 );
+
+COMMIT;

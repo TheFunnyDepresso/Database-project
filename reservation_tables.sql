@@ -1,3 +1,5 @@
+BEGIN TRANSACTION;
+
 CREATE TYPE reservation_statuses AS ENUM (
     'confirmed',
     'cancelled',
@@ -43,5 +45,6 @@ CREATE TABLE reservation_requests (
     PRIMARY KEY (id_reservation_request)
 );
 
+COMMIT;
 
 
