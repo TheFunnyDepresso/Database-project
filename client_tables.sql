@@ -4,22 +4,34 @@ CREATE TYPE account_status AS ENUM (
     'blocked'
 );
 
+CREATE TABLE clients(
+    id_client bigint generated always as identity,
+    PRIMARY KEY (id_client)
+);
+
 CREATE TABLE user_accounts(
     id_user_account bigint generated always as identity,
+    id_client bigint,
     username varchar(50),
     full_name varchar(150),
     email varchar(255),
     phone_number varchar(20),
     password_hash varchar(255),
-    PRIMARY KEY (id_user_account)
+    status account_status,
+    PRIMARY KEY (id_user_account),
+    FOREIGN KEY (id_client) REFERENCES clients(id_client)
 );
 
 CREATE TABLE companies (
     id_company bigint generated always as identity,
+    id_client bigint,
+    id_owner_user_account bigint,
     name varchar(150),
     billing_data text,
     status varchar(10),
-    PRIMARY KEY (id_company)
+    PRIMARY KEY (id_company),
+    FOREIGN KEY (id_client) REFERENCES clients(id_client),
+    FOREIGN KEY (id_owner_user_account) REFERENCES user_accounts(id_user_account)
 );
 
 CREATE TABLE memberships(
@@ -32,38 +44,100 @@ CREATE TABLE memberships(
 );
 
 CREATE TABLE membership_roles(
-    id_membership_role bigint generated always as identity,
-    role varchar(50),
-    effective_on date,
-    PRIMARY KEY (id_membership_role)
+    id_membership bigint generated always as identity,
+    id_user_account bigint,
+    id_company bigint,
+    id_removed_by_user_account bigint,
+    joined_on date,
+    removed_on date,
+    PRIMARY KEY (id_membership),
+    FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account),
+    FOREIGN KEY (id_company) REFERENCES companies(id_company),
+    FOREIGN KEY (id_removed_by_user_account) REFERENCES user_accounts(id_user_account)
+);
+
+CREATE TABLE user_groups(
+    id_user_group bigint generated always as identity,
+    id_company bigint,
+    id_created_by_user_account bigint,
+    name varchar(100),
+    created_on date,
+    PRIMARY KEY (id_user_group),
+    FOREIGN KEY (id_company) REFERENCES companies(id_company),
+    FOREIGN KEY (id_created_by_user_account) REFERENCES user_accounts(id_user_account)
+);
+
+CREATE TABLE group_memberships(
+    id_group_membership bigint generated always as identity,
+    id_user_group bigint,
+    id_user_account bigint,
+    starts_on date,
+    ends_on date,
+    PRIMARY KEY (id_group_membership),
+    FOREIGN KEY (id_user_group) REFERENCES user_groups(id_user_group),
+    FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account)
 );
 
 CREATE TABLE change_history_entries(
     id_change_history_entry bigint generated always as identity,
     id_user_account bigint,
+    id_staff_member bigint,
     changed_at timestamp,
     changed_table varchar(50),
+    changed_record_id integer,
     old_value text,
     new_value text,
-    PRIMARY KEY (id_change_history_entry)
+    PRIMARY KEY (id_change_history_entry),
+    FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account)
 );
 
 CREATE TABLE block_notices(
+    id_block_notice bigint generated always as identity,
     id_user_account bigint,
+    id_staff_member bigint,
     reason varchar(255),
     sent_on date,
-    block_date date
+    block_date date,
+    PRIMARY KEY (id_block_notice),
+    FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account)
 );
 
 CREATE TABLE invitations(
-    id_user_account bigint,
-    invited_email varchar(255)
+    id_invitation bigint generated always as identity,
+    id_company bigint,
+    id_sender_user_account bigint,
+    id_recipient_user_account bigint,
+    invited_email varchar(254),
+    role varchar(50),
+    status varchar(10),
+    sent_at timestamp,
+    answered_at timestamp,
+    PRIMARY KEY (id_invitation),
+    FOREIGN KEY (id_company) REFERENCES companies(id_company),
+    FOREIGN KEY (id_sender_user_account) REFERENCES user_accounts(id_user_account),
+    FOREIGN KEY (id_recipient_user_account) REFERENCES user_accounts(id_user_account)
 );
 
-CREATE TABLE one_time_codes();
+CREATE TABLE one_time_codes(
+    id_one_time_code bigint generated always as identity,
+    id_user_account bigint,
+    purpose varchar(30),
+    code_hash varchar(255),
+    sent_at timestamp,
+    expires_at timestamp,
+    used_at timestamp,
+    PRIMARY KEY (id_one_time_code),
+    FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account)
+);
 
-CREATE TABLE user_groups();
-
-CREATE TABLE group_memberships();
-
-CREATE TABLE ownership_transfers();
+CREATE TABLE ownership_transfers(
+    id_ownership_transfer bigint generated always as identity,
+    id_company bigint,
+    id_from_user_account bigint,
+    id_to_user_account bigint,
+    transferred_on date,
+    PRIMARY KEY (id_ownership_transfer),
+    FOREIGN KEY (id_company) REFERENCES companies(id_company),
+    FOREIGN KEY (id_from_user_account) REFERENCES user_accounts(id_user_account),
+    FOREIGN KEY (id_to_user_account) REFERENCES user_accounts(id_user_account)
+);
