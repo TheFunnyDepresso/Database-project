@@ -7,9 +7,9 @@ CREATE TABLE outlines (
 
 CREATE TABLE buildings (
     id_building bigint generated always as identity,
-    name varchar(100),
-    address varchar(100),
-    time_zone varchar(64),
+    name varchar(100) not null unique ,
+    address varchar(255) not null unique ,
+    time_zone varchar(64) not null ,
     description text,
     retired_on date,
     PRIMARY KEY (id_building)
@@ -34,7 +34,7 @@ CREATE TABLE rooms (
 
 CREATE TABLE space_types (
     id_space_type bigint generated always as identity ,
-    name character varying(100),
+    name character varying(100) not null unique ,
     description text,
     retired_on date,
     PRIMARY KEY (id_space_type)
@@ -42,12 +42,12 @@ CREATE TABLE space_types (
 
 CREATE TABLE spaces (
     id_space bigint generated always as identity,
-    id_building bigint,
-    floor_number bigint,
-    room_number varchar(20),
-    id_space_type bigint,
-    name varchar(100),
-    capacity integer,
+    id_building bigint not null,
+    floor_number bigint not null,
+    room_number varchar(20) not null,
+    id_space_type bigint not null ,
+    name varchar(100) not null,
+    capacity integer not null,
     description text,
     retired_on date,
     PRIMARY KEY (id_space),
@@ -58,10 +58,10 @@ CREATE TABLE spaces (
 
 CREATE TABLE opening_hours (
     id_opening_hour bigint generated always as identity,
-    id_building bigint,
-    weekday smallint,
-    opens_at time,
-    closes_at time,
+    id_building bigint not null,
+    weekday smallint not null ,
+    opens_at time not null ,
+    closes_at time not null ,
     valid_from date,
     PRIMARY KEY (id_opening_hour),
     FOREIGN KEY (id_building) REFERENCES buildings(id_building)
@@ -69,13 +69,14 @@ CREATE TABLE opening_hours (
 
 CREATE TABLE closed_days (
     id_closed_day bigint generated always as identity,
-    id_building bigint,
-    closed_on date,
+    id_building bigint not null ,
+    closed_on date unique not null ,
     reason character varying(255),
     PRIMARY KEY (id_closed_day),
     FOREIGN KEY (id_building) REFERENCES buildings(id_building)
 );
 
+---????
 CREATE TABLE space_token_costs (
     id_space bigint,
     tokens_per_minute integer,
@@ -89,7 +90,7 @@ CREATE TABLE out_of_order_periods (
     starts_at timestamp,
     ends_at timestamp,
     reason varchar(255),
-    PRIMARY KEY (id_space, starts_at, ends_at),
+    PRIMARY KEY (id_space, starts_at),
     FOREIGN KEY (id_space) REFERENCES spaces(id_space)
 );
 

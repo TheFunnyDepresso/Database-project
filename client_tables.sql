@@ -16,7 +16,7 @@ CREATE TABLE user_accounts(
     id_client bigint,
     username varchar(50),
     full_name varchar(150),
-    email varchar(255),
+    email varchar(254),
     phone_number varchar(20),
     password_hash varchar(255),
     status account_status,
