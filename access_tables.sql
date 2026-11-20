@@ -1,3 +1,5 @@
+BEGIN TRANSACTION;
+
 CREATE TYPE request_status AS ENUM (
     'pending',
     'granted',
@@ -44,3 +46,5 @@ CREATE TABLE access_requests(
     PRIMARY KEY (id_access_requests),
     FOREIGN KEY (id_request) REFERENCES requests(id_request)
 );
+
+COMMIT;

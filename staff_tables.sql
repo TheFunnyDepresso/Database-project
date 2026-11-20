@@ -1,3 +1,5 @@
+BEGIN TRANSACTION;
+
 CREATE TABLE staff_members (
     id_staff_member bigint generated always as identity,
     name varchar(255),
@@ -14,7 +16,7 @@ CREATE TABLE staff_members (
 CREATE TABLE staff_building_assignments (
     id_staff_member bigint,
     id_building bigint,
-    PRIMARY KEY (id_staff_member, id_building)
+    PRIMARY KEY (id_staff_member, id_building),
     FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member)
 );
 
@@ -47,4 +49,6 @@ CREATE TABLE staff_role_assignments (
     starts_on date,
     ends_on date,
     PRIMARY KEY (id_staff_role, id_staff_member)
-)
+);
+
+COMMIT;

@@ -1,3 +1,5 @@
+BEGIN TRANSACTION;
+
 --access
 ALTER TABLE requests ADD COLUMN asked_by bigint;
 ALTER TABLE requests ADD COLUMN decided_by bigint;
@@ -113,3 +115,5 @@ ALTER TABLE staff_building_assignments ADD CONSTRAINT fk_staff_building_assignme
 ALTER TABLE block_records ADD COLUMN id_client bigint;
 ALTER TABLE block_records ADD CONSTRAINT fk_block_record_client
     FOREIGN KEY (id_client) REFERENCES clients(id_client);
+
+COMMIT;

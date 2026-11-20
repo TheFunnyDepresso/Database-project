@@ -1,3 +1,5 @@
+BEGIN TRANSACTION;
+
 CREATE TYPE account_status AS ENUM (
     'unverifies',
     'active',
@@ -141,3 +143,5 @@ CREATE TABLE ownership_transfers(
     FOREIGN KEY (id_from_user_account) REFERENCES user_accounts(id_user_account),
     FOREIGN KEY (id_to_user_account) REFERENCES user_accounts(id_user_account)
 );
+
+COMMIT;
