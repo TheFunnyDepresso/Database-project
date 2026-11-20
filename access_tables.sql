@@ -24,7 +24,8 @@ CREATE TABLE entry_logs(
     id_entry_log bigint generated always as identity,
     id_access_token bigint not null,
     occurred_at timestamp,
-    PRIMARY KEY (id_entry_log)
+    PRIMARY KEY (id_entry_log),
+    FOREIGN KEY (id_access_token) REFERENCES access_tokens(id_access_token)
 );
 
 CREATE TABLE access_tokens(
@@ -40,5 +41,6 @@ CREATE TABLE access_requests(
     id_request bigint,
     starts_at timestamp,
     ends_at timestamp,
-    PRIMARY KEY (id_access_requests)
+    PRIMARY KEY (id_access_requests),
+    FOREIGN KEY (id_request) REFERENCES requests(id_request)
 );
