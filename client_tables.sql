@@ -1,3 +1,9 @@
+CREATE TYPE account_status AS ENUM (
+    'unverifies',
+    'active',
+    'blocked'
+);
+
 CREATE TABLE user_accounts(
     id_user_account bigint generated always as identity,
     username varchar(50),
@@ -6,12 +12,6 @@ CREATE TABLE user_accounts(
     phone_number varchar(20),
     password_hash varchar(255),
     PRIMARY KEY (id_user_account)
-);
-
-CREATE TYPE account_status AS ENUM (
-    'unverifies',
-    'active',
-    'blocked'
 );
 
 CREATE TABLE companies (

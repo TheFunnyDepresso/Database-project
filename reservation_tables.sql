@@ -1,3 +1,9 @@
+CREATE TYPE reservation_statuses AS ENUM (
+    'confirmed',
+    'cancelled',
+    'completed'
+);
+
 CREATE TABLE single_reservations (
     id_single_reservation bigint generated always as identity,
     starts_at timestamp,
@@ -9,14 +15,8 @@ CREATE TABLE single_reservations (
     cancelled_at timestamp,
     cancel_reason varchar(255),
     cancelled_by_kind varchar(10),
-    repeat_date date
+    repeat_date date,
     PRIMARY KEY (id_single_reservation)
-);
-
-CREATE TYPE reservation_statuses AS ENUM (
-    'confirmed',
-    'cancelled',
-    'completed'
 );
 
 CREATE TABLE periodic_reservations (

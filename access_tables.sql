@@ -1,15 +1,15 @@
+CREATE TYPE request_status AS ENUM (
+    'pending',
+    'granted',
+    'rejected'
+);
+
 CREATE TABLE requests(
     id_request bigint generated always as identity not null unique,
     status request_status,
     decided_at timestamp,
     response_message text,
     PRIMARY KEY (id_request)
-);
-
-CREATE TYPE request_status AS ENUM (
-    'pending',
-    'granted',
-    'rejected'
 );
 
 CREATE TABLE accesses_grant(
