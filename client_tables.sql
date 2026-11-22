@@ -49,6 +49,30 @@ CREATE TABLE companies (
     FOREIGN KEY (id_client) REFERENCES clients(id_client)
 );
 
+CREATE TABLE company_permissions(
+    id_company_permission bigint generated always as identity,
+    code varchar(50) not null unique,
+    description text,
+    PRIMARY KEY (id_company_permission)
+);
+
+-- shared by all companies; owner inherits from manager, manager from employee
+CREATE TABLE company_roles(
+    id_company_role bigint generated always as identity,
+    name varchar(50) not null unique,
+    id_inherits_from_company_role bigint,
+    PRIMARY KEY (id_company_role),
+    FOREIGN KEY (id_inherits_from_company_role) REFERENCES company_roles(id_company_role)
+);
+
+CREATE TABLE company_role_permissions(
+    id_company_role bigint not null,
+    id_company_permission bigint not null,
+    PRIMARY KEY (id_company_role, id_company_permission),
+    FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role),
+    FOREIGN KEY (id_company_permission) REFERENCES company_permissions(id_company_permission)
+);
+
 CREATE TABLE memberships(
     id_membership bigint generated always as identity,
     id_user_account bigint,

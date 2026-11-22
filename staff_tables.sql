@@ -34,18 +34,39 @@ CREATE TABLE staff_payments (
     PRIMARY KEY (id_staff_member, paid_on)
 );
 
+CREATE TABLE staff_permissions (
+    id_staff_permission bigint generated always as identity,
+    code varchar(50) not null unique,
+    description text,
+    is_building_level boolean not null,
+    PRIMARY KEY (id_staff_permission)
+);
+
 CREATE TABLE staff_roles (
     id_staff_role bigint generated always as identity,
     name varchar(50),
-    PRIMARY KEY (id_staff_role)
+    id_inherits_from_staff_role bigint,
+    has_all_permissions boolean not null default false,
+    PRIMARY KEY (id_staff_role),
+    FOREIGN KEY (id_inherits_from_staff_role) REFERENCES staff_roles(id_staff_role)
+);
+
+CREATE TABLE staff_role_permissions (
+    id_staff_role bigint not null,
+    id_staff_permission bigint not null,
+    PRIMARY KEY (id_staff_role, id_staff_permission),
+    FOREIGN KEY (id_staff_role) REFERENCES staff_roles(id_staff_role),
+    FOREIGN KEY (id_staff_permission) REFERENCES staff_permissions(id_staff_permission)
 );
 
 CREATE TABLE staff_role_assignments (
     id_staff_member bigint,
     id_staff_role bigint,
+    id_building bigint,
     starts_on date,
     ends_on date,
-    PRIMARY KEY (id_staff_role, id_staff_member)
+    PRIMARY KEY (id_staff_role, id_staff_member),
+    FOREIGN KEY (id_building) REFERENCES buildings(id_building)
 );
 
 COMMIT;

@@ -13,6 +13,24 @@ CREATE TYPE subscription_end_reason AS ENUM (
     'client_cancelled'
 );
 
+CREATE TABLE currencies(
+    id_currency character(3) not null,
+    name character varying(50) not null,
+    retired_on date,
+    PRIMARY KEY (id_currency)
+);
+
+-- PLN has no rate
+CREATE TABLE exchange_rates(
+    id_exchange_rate bigint generated always as identity not null unique,
+    id_currency character(3) not null,
+    rate_to_pln numeric(18,6) not null CHECK (rate_to_pln > 0),
+    valid_from timestamptz not null,
+    PRIMARY KEY (id_exchange_rate),
+    UNIQUE (id_currency, valid_from),
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency)
+);
+
 CREATE TABLE invoices(
     id_invoice bigint generated always as identity not null unique,
     invoice_number character varying(30),
