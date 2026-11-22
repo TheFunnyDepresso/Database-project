@@ -63,14 +63,11 @@ CREATE TABLE payments(
 CREATE TABLE subscription_months(
     id_subscription_month bigint generated always as identity not null unique,
     id_subscription bigint,
-    id_payment bigint,
     month date,
     allowance_left integer,
     price_charged numeric(12,2),
-    currency character(3),
     PRIMARY KEY (id_subscription_month),
-    FOREIGN KEY (id_subscription) REFERENCES subscriptions(id_subscription),
-    FOREIGN KEY (id_payment) REFERENCES payments(id_payment)
+    FOREIGN KEY (id_subscription) REFERENCES subscriptions(id_subscription)
 );
 
 CREATE TABLE refunds(
@@ -96,7 +93,6 @@ CREATE TABLE tier_prices(
     id_tier_price bigint generated always as identity not null unique,
     id_tier bigint,
     price numeric(12,2),
-    currency character(3),
     valid_from date,
     PRIMARY KEY (id_tier_price),
     FOREIGN KEY (id_tier) REFERENCES tiers(id_tier)
@@ -104,14 +100,11 @@ CREATE TABLE tier_prices(
 
 CREATE TABLE token_purchases(
     id_token_purchase bigint generated always as identity not null unique,
-    id_payment bigint,
     token_count integer,
     unit_price numeric(12,2),
-    currency character(3),
     total numeric(12,2),
     purchased_at timestamptz,
-    PRIMARY KEY (id_token_purchase),
-    FOREIGN KEY (id_payment) REFERENCES payments(id_payment)
+    PRIMARY KEY (id_token_purchase)
 );
 
 CREATE TABLE token_balance_entries(
@@ -119,7 +112,6 @@ CREATE TABLE token_balance_entries(
     id_token_purchase bigint,
     id_refund bigint,
     token_change integer,
-    reason character varying(30),
     recorded_at timestamptz,
     PRIMARY KEY (id_token_balance_entry),
     FOREIGN KEY (id_token_purchase) REFERENCES token_purchases(id_token_purchase),
@@ -129,7 +121,6 @@ CREATE TABLE token_balance_entries(
 CREATE TABLE token_prices(
     id_token_price bigint generated always as identity not null unique,
     price numeric(12,2),
-    currency character(3),
     valid_from date,
     PRIMARY KEY (id_token_price)
 );

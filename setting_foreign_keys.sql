@@ -3,26 +3,26 @@ BEGIN TRANSACTION;
 --access
 ALTER TABLE requests ADD COLUMN id_asker_user_account bigint;
 ALTER TABLE requests ADD COLUMN id_decider_user_account bigint;
-ALTER TABLE requests ADD COLUMN sent_to bigint;
+ALTER TABLE requests ADD COLUMN id_receiver_company bigint;
 ALTER TABLE requests ADD CONSTRAINT fk_request_asker_user_account
     FOREIGN KEY (id_asker_user_account) REFERENCES user_accounts(id_user_account);
 ALTER TABLE requests ADD CONSTRAINT fk_request_decider_user_account
     FOREIGN KEY (id_decider_user_account) REFERENCES user_accounts(id_user_account);
-ALTER TABLE requests ADD CONSTRAINT fk_request_sent_to
-    FOREIGN KEY (sent_to) REFERENCES companies(id_company);
+ALTER TABLE requests ADD CONSTRAINT fk_request_receiver_company
+    FOREIGN KEY (id_receiver_company) REFERENCES companies(id_company);
 
 ALTER TABLE access_grants ADD COLUMN id_user_group bigint;
 ALTER TABLE access_grants ADD COLUMN id_reservation bigint;
 ALTER TABLE access_grants ADD COLUMN id_giver_user_account bigint;
-ALTER TABLE access_grants ADD COLUMN accepted_by bigint;
+ALTER TABLE access_grants ADD COLUMN id_receiver_user_account bigint;
 ALTER TABLE access_grants ADD CONSTRAINT fk_access_grant_user_group
     FOREIGN KEY (id_user_group) REFERENCES user_groups(id_user_group);
 ALTER TABLE access_grants ADD CONSTRAINT fk_access_grant_reservation
     FOREIGN KEY (id_reservation) REFERENCES reservations(id_reservation);
 ALTER TABLE access_grants ADD CONSTRAINT fk_access_grant_giver_user_account
     FOREIGN KEY (id_giver_user_account) REFERENCES user_accounts(id_user_account);
-ALTER TABLE access_grants ADD CONSTRAINT fk_access_grant_accepted_by
-    FOREIGN KEY (accepted_by) REFERENCES user_accounts(id_user_account);
+ALTER TABLE access_grants ADD CONSTRAINT fk_access_grant_receiver_user_account
+    FOREIGN KEY (id_receiver_user_account) REFERENCES user_accounts(id_user_account);
 
 ALTER TABLE entry_logs ADD COLUMN id_space bigint;
 ALTER TABLE entry_logs ADD CONSTRAINT  fk_entry_log_space
@@ -63,6 +63,13 @@ ALTER TABLE block_notices ADD COLUMN id_staff_member bigint;
 ALTER TABLE block_notices ADD CONSTRAINT fk_block_notice_staff_member
     FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member);
 
+-- a role change is made by the company's owner or, when the owner is blocked, by staff
+ALTER TABLE membership_roles ADD COLUMN id_made_by_staff_member bigint;
+ALTER TABLE membership_roles ADD CONSTRAINT fk_membership_role_made_by_staff_member
+    FOREIGN KEY (id_made_by_staff_member) REFERENCES staff_members(id_staff_member);
+ALTER TABLE membership_roles ADD CONSTRAINT chk_membership_role_made_by_one
+    CHECK (num_nonnulls(id_made_by_user_account, id_made_by_staff_member) = 1);
+
 --payment
 ALTER TABLE invoices ADD COLUMN id_client bigint;
 ALTER TABLE invoices ADD CONSTRAINT fk_invoice_client
@@ -86,6 +93,9 @@ ALTER TABLE token_balance_entries ADD CONSTRAINT fk_token_balance_entry_client
     FOREIGN KEY (id_client) REFERENCES clients(id_client);
 ALTER TABLE token_balance_entries ADD CONSTRAINT fk_token_balance_entry_single_reservation
     FOREIGN KEY (id_single_reservation) REFERENCES single_reservations(id_single_reservation);
+-- the filled link is the reason; the sign of token_change gives the direction
+ALTER TABLE token_balance_entries ADD CONSTRAINT chk_token_balance_entry_one_source
+    CHECK (num_nonnulls(id_token_purchase, id_single_reservation, id_refund) = 1);
 
 --reservation
 
@@ -95,6 +105,9 @@ ALTER TABLE single_reservations ADD CONSTRAINT fk_single_reservation_cancelled_b
     FOREIGN KEY (id_cancelled_by_staff_member) REFERENCES staff_members(id_staff_member);
 ALTER TABLE single_reservations ADD CONSTRAINT fk_single_reservation_cancelled_by_user_account
     FOREIGN KEY (id_cancelled_by_user_account) REFERENCES user_accounts(id_user_account);
+-- both empty when the system cancels
+ALTER TABLE single_reservations ADD CONSTRAINT chk_single_reservation_cancelled_by_one
+    CHECK (num_nonnulls(id_cancelled_by_staff_member, id_cancelled_by_user_account) <= 1);
 
 ALTER TABLE reservations ADD COLUMN id_client bigint;
 ALTER TABLE reservations ADD COLUMN id_space bigint;
@@ -108,9 +121,6 @@ ALTER TABLE reservation_requests ADD CONSTRAINT fk_reservation_request_space
     FOREIGN KEY (id_space) REFERENCES spaces(id_space);
 
 --staff
-
-ALTER TABLE staff_building_assignments ADD CONSTRAINT fk_staff_building_assignment_building
-    FOREIGN KEY (id_building) REFERENCES buildings(id_building);
 
 ALTER TABLE block_records ADD COLUMN id_client bigint;
 ALTER TABLE block_records ADD CONSTRAINT fk_block_record_client

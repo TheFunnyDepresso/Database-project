@@ -18,13 +18,6 @@ CREATE TABLE staff_members (
     PRIMARY KEY (id_staff_member)
 );
 
-CREATE TABLE staff_building_assignments (
-    id_staff_member bigint,
-    id_building bigint,
-    PRIMARY KEY (id_staff_member, id_building),
-    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member)
-);
-
 CREATE TABLE block_records (
     id_staff_member bigint,
     action block_action,
@@ -36,7 +29,6 @@ CREATE TABLE block_records (
 CREATE TABLE staff_payments (
     id_staff_member bigint,
     amount numeric(12,2),
-    currency character(3),
     paid_on date,
     account_number bytea, -- encrypted with pgcrypto
     PRIMARY KEY (id_staff_member, paid_on)

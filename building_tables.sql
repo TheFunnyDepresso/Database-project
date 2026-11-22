@@ -2,6 +2,7 @@ BEGIN TRANSACTION;
 
 CREATE TABLE outlines (
     id_outline bigint generated always as identity,
+    url text not null unique, -- url or path, shared by floors and rooms
     PRIMARY KEY (id_outline)
 );
 
@@ -18,18 +19,26 @@ CREATE TABLE buildings (
 CREATE TABLE floors (
     id_building bigint,
     floor_number integer,
+    id_outline bigint,
+    center_x numeric(10,3),
+    center_y numeric(10,3),
     retired_on date,
     PRIMARY KEY (id_building, floor_number),
-    FOREIGN KEY(id_building) REFERENCES buildings(id_building)
+    FOREIGN KEY(id_building) REFERENCES buildings(id_building),
+    FOREIGN KEY (id_outline) REFERENCES outlines(id_outline)
 );
 
 CREATE TABLE rooms (
     id_building bigint,
     floor_number integer,
     room_number varchar(20),
+    id_outline bigint,
+    center_x numeric(10,3),
+    center_y numeric(10,3),
     retired_on date,
     PRIMARY KEY (id_building, floor_number, room_number),
-    FOREIGN KEY (id_building, floor_number) REFERENCES floors(id_building, floor_number)
+    FOREIGN KEY (id_building, floor_number) REFERENCES floors(id_building, floor_number),
+    FOREIGN KEY (id_outline) REFERENCES outlines(id_outline)
 );
 
 CREATE TABLE space_types (
@@ -49,6 +58,8 @@ CREATE TABLE spaces (
     name varchar(100) not null,
     capacity integer not null,
     description text,
+    center_x numeric(10,3),
+    center_y numeric(10,3),
     retired_on date,
     PRIMARY KEY (id_space),
     FOREIGN KEY (id_building, floor_number, room_number) REFERENCES rooms(id_building, floor_number, room_number),

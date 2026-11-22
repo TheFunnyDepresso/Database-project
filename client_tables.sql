@@ -27,14 +27,6 @@ CREATE TABLE clients(
     PRIMARY KEY (id_client)
 );
 
-CREATE TABLE account_statuses (
-    id_account_status bigint generated always as identity,
-    id_client bigint not null,
-    account_status account_status not null,
-    PRIMARY KEY (id_account_status),
-    FOREIGN KEY (id_client) REFERENCES clients(id_client)
-);
-
 CREATE TABLE user_accounts(
     id_user_account bigint generated always as identity,
     id_client bigint not null,
@@ -43,6 +35,7 @@ CREATE TABLE user_accounts(
     email varchar(254) not null unique,
     phone_number varchar(20) not null,
     password_hash varchar(255) not null,
+    status account_status not null default 'unverified',
     PRIMARY KEY (id_user_account),
     FOREIGN KEY (id_client) REFERENCES clients(id_client)
 );
@@ -50,24 +43,13 @@ CREATE TABLE user_accounts(
 CREATE TABLE companies (
     id_company bigint generated always as identity,
     id_client bigint not null,
-    id_owner_user_account bigint not null,
     name varchar(150) not null unique,
     billing_data text not null,
     PRIMARY KEY (id_company),
-    FOREIGN KEY (id_client) REFERENCES clients(id_client),
-    FOREIGN KEY (id_owner_user_account) REFERENCES user_accounts(id_user_account)
+    FOREIGN KEY (id_client) REFERENCES clients(id_client)
 );
 
 CREATE TABLE memberships(
-    id_user_account bigint,
-    id_company bigint,
-    role varchar(50),
-    joined_on date,
-    removed_on date,
-    PRIMARY KEY (id_user_account, role)
-);
-
-CREATE TABLE membership_roles(
     id_membership bigint generated always as identity,
     id_user_account bigint,
     id_company bigint,
@@ -78,6 +60,17 @@ CREATE TABLE membership_roles(
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account),
     FOREIGN KEY (id_company) REFERENCES companies(id_company),
     FOREIGN KEY (id_removed_by_user_account) REFERENCES user_accounts(id_user_account)
+);
+
+CREATE TABLE membership_roles(
+    id_membership_role bigint generated always as identity,
+    id_membership bigint,
+    id_made_by_user_account bigint,
+    role varchar(50),
+    effective_on date,
+    PRIMARY KEY (id_membership_role),
+    FOREIGN KEY (id_membership) REFERENCES memberships(id_membership),
+    FOREIGN KEY (id_made_by_user_account) REFERENCES user_accounts(id_user_account)
 );
 
 CREATE TABLE user_groups(
@@ -150,18 +143,6 @@ CREATE TABLE one_time_codes(
     used_at timestamptz,
     PRIMARY KEY (id_one_time_code),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account)
-);
-
-CREATE TABLE ownership_transfers(
-    id_ownership_transfer bigint generated always as identity,
-    id_company bigint,
-    id_from_user_account bigint,
-    id_to_user_account bigint,
-    transferred_on date,
-    PRIMARY KEY (id_ownership_transfer),
-    FOREIGN KEY (id_company) REFERENCES companies(id_company),
-    FOREIGN KEY (id_from_user_account) REFERENCES user_accounts(id_user_account),
-    FOREIGN KEY (id_to_user_account) REFERENCES user_accounts(id_user_account)
 );
 
 COMMIT;

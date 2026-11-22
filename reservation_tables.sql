@@ -24,7 +24,6 @@ CREATE TABLE single_reservations (
     status single_reservation_status,
     cancelled_at timestamptz,
     cancel_reason varchar(255),
-    cancelled_by_kind varchar(10),
     repeat_date date,
     PRIMARY KEY (id_single_reservation)
 );
