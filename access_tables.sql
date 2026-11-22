@@ -19,12 +19,12 @@ CREATE TABLE requests(
     PRIMARY KEY (id_request)
 );
 
-CREATE TABLE accesses_grant(
-    id_accesses_grant bigint generated always as identity,
+CREATE TABLE access_grants(
+    id_access_grant bigint generated always as identity,
     starts_at timestamp not null ,
     ends_at timestamp not null ,
     revoked_at timestamp,
-    PRIMARY KEY (id_accesses_grant)
+    PRIMARY KEY (id_access_grant)
 );
 
 CREATE TABLE access_tokens(
@@ -45,11 +45,11 @@ CREATE TABLE entry_logs(
 );
 
 CREATE TABLE access_requests(
-    id_access_requests bigint generated always as identity,
+    id_access_request bigint generated always as identity,
     id_request bigint not null,
     starts_at timestamp not null ,
     ends_at timestamp not null ,
-    PRIMARY KEY (id_access_requests),
+    PRIMARY KEY (id_access_request),
     FOREIGN KEY (id_request) REFERENCES requests(id_request)
 );
 

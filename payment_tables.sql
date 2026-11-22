@@ -2,16 +2,14 @@ BEGIN TRANSACTION;
 
 CREATE TABLE invoices(
     id_invoice bigint generated always as identity not null unique,
-    id_client bigint,
     invoice_number character varying(30),
     issued_on date,
-    billing_data text,
+    billing_data_copy text,
     PRIMARY KEY (id_invoice)
 );
 
 CREATE TABLE subscriptions(
     id_subscription bigint generated always as identity not null unique,
-    id_client bigint,
     id_tier bigint,
     starts_on date,
     ends_on date,
@@ -36,7 +34,6 @@ CREATE TABLE tiers(
 
 CREATE TABLE payment_methods(
     id_payment_method bigint generated always as identity not null unique,
-    id_client bigint,
     PRIMARY KEY (id_payment_method)
 );
 
@@ -94,7 +91,6 @@ CREATE TABLE tier_prices(
 
 CREATE TABLE token_purchases(
     id_token_purchase bigint generated always as identity not null unique,
-    id_client bigint,
     id_payment bigint,
     token_count integer,
     unit_price numeric,
@@ -107,7 +103,6 @@ CREATE TABLE token_purchases(
 
 CREATE TABLE token_balance_entries(
     id_token_balance_entry bigint generated always as identity not null unique,
-    id_client bigint,
     id_token_purchase bigint,
     id_refund bigint,
     token_change integer,

@@ -1,7 +1,7 @@
 BEGIN TRANSACTION;
 
 CREATE TYPE account_status AS ENUM (
-    'unverifies',
+    'unverified',
     'active',
     'blocked'
 );
@@ -11,26 +11,32 @@ CREATE TABLE clients(
     PRIMARY KEY (id_client)
 );
 
+CREATE TABLE account_statuses (
+    id_account_status bigint generated always as identity,
+    id_client bigint not null,
+    account_status account_status not null,
+    PRIMARY KEY (id_account_status),
+    FOREIGN KEY (id_client) REFERENCES clients(id_client)
+);
+
 CREATE TABLE user_accounts(
     id_user_account bigint generated always as identity,
-    id_client bigint,
-    username varchar(50),
-    full_name varchar(150),
-    email varchar(254),
-    phone_number varchar(20),
-    password_hash varchar(255),
-    status account_status,
+    id_client bigint not null,
+    username varchar(50) not null unique,
+    full_name varchar(150) not null,
+    email varchar(254) not null unique,
+    phone_number varchar(20) not null,
+    password_hash varchar(255) not null,
     PRIMARY KEY (id_user_account),
     FOREIGN KEY (id_client) REFERENCES clients(id_client)
 );
 
 CREATE TABLE companies (
     id_company bigint generated always as identity,
-    id_client bigint,
-    id_owner_user_account bigint,
-    name varchar(150),
-    billing_data text,
-    status varchar(10),
+    id_client bigint not null,
+    id_owner_user_account bigint not null,
+    name varchar(150) not null unique,
+    billing_data text not null,
     PRIMARY KEY (id_company),
     FOREIGN KEY (id_client) REFERENCES clients(id_client),
     FOREIGN KEY (id_owner_user_account) REFERENCES user_accounts(id_user_account)
@@ -83,7 +89,6 @@ CREATE TABLE group_memberships(
 CREATE TABLE change_history_entries(
     id_change_history_entry bigint generated always as identity,
     id_user_account bigint,
-    id_staff_member bigint,
     changed_at timestamp,
     changed_table varchar(50),
     changed_record_id integer,
@@ -96,7 +101,6 @@ CREATE TABLE change_history_entries(
 CREATE TABLE block_notices(
     id_block_notice bigint generated always as identity,
     id_user_account bigint,
-    id_staff_member bigint,
     reason varchar(255),
     sent_on date,
     block_date date,

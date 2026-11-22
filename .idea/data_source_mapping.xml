@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="DataSourcePerFileMappings">
+    <file url="file://$PROJECT_DIR$/00_rebuild.sql" value="5d3a5182-89ec-4c04-954f-31d8b28f7c12" />
     <file url="file://$PROJECT_DIR$/access_tables.sql" value="5d3a5182-89ec-4c04-954f-31d8b28f7c12" />
     <file url="file://$PROJECT_DIR$/building_tables.sql" value="5d3a5182-89ec-4c04-954f-31d8b28f7c12" />
     <file url="file://$PROJECT_DIR$/client_tables.sql" value="5d3a5182-89ec-4c04-954f-31d8b28f7c12" />

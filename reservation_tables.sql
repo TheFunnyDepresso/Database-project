@@ -1,6 +1,6 @@
 BEGIN TRANSACTION;
 
-CREATE TYPE reservation_statuses AS ENUM (
+CREATE TYPE single_reservation_status AS ENUM (
     'confirmed',
     'cancelled',
     'completed'
