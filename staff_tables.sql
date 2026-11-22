@@ -1,11 +1,16 @@
 BEGIN TRANSACTION;
 
+CREATE TYPE block_action AS ENUM (
+    'block',
+    'unblock'
+);
+
 CREATE TABLE staff_members (
     id_staff_member bigint generated always as identity,
-    name varchar(255),
-    email varchar(255),
+    name varchar(150),
+    email varchar(254),
     contact_data varchar(255),
-    bank_account_number varchar(255),
+    bank_account_number bytea, -- encrypted with pgcrypto
     payroll_info text,
     employed_from date,
     employed_until date,
@@ -22,24 +27,24 @@ CREATE TABLE staff_building_assignments (
 
 CREATE TABLE block_records (
     id_staff_member bigint,
-    action varchar(10),
-    occurred_at timestamp,
+    action block_action,
+    occurred_at timestamptz,
     cause varchar(255),
     PRIMARY KEY (id_staff_member, occurred_at)
 );
 
 CREATE TABLE staff_payments (
     id_staff_member bigint,
-    amount numeric,
+    amount numeric(12,2),
     currency character(3),
     paid_on date,
-    account_number varchar(255),
+    account_number bytea, -- encrypted with pgcrypto
     PRIMARY KEY (id_staff_member, paid_on)
 );
 
 CREATE TABLE staff_roles (
     id_staff_role bigint generated always as identity,
-    name varchar(255),
+    name varchar(50),
     PRIMARY KEY (id_staff_role)
 );
 

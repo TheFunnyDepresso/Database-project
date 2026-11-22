@@ -17,7 +17,7 @@ CREATE TABLE buildings (
 
 CREATE TABLE floors (
     id_building bigint,
-    floor_number bigint,
+    floor_number integer,
     retired_on date,
     PRIMARY KEY (id_building, floor_number),
     FOREIGN KEY(id_building) REFERENCES buildings(id_building)
@@ -25,7 +25,7 @@ CREATE TABLE floors (
 
 CREATE TABLE rooms (
     id_building bigint,
-    floor_number bigint,
+    floor_number integer,
     room_number varchar(20),
     retired_on date,
     PRIMARY KEY (id_building, floor_number, room_number),
@@ -43,7 +43,7 @@ CREATE TABLE space_types (
 CREATE TABLE spaces (
     id_space bigint generated always as identity,
     id_building bigint not null,
-    floor_number bigint not null,
+    floor_number integer not null,
     room_number varchar(20) not null,
     id_space_type bigint not null ,
     name varchar(100) not null,
@@ -87,8 +87,8 @@ CREATE TABLE space_token_costs (
 
 CREATE TABLE out_of_order_periods (
     id_space bigint,
-    starts_at timestamp,
-    ends_at timestamp,
+    starts_at timestamptz,
+    ends_at timestamptz,
     reason varchar(255),
     PRIMARY KEY (id_space, starts_at),
     FOREIGN KEY (id_space) REFERENCES spaces(id_space)

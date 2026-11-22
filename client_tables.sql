@@ -6,6 +6,22 @@ CREATE TYPE account_status AS ENUM (
     'blocked'
 );
 
+CREATE TYPE company_status AS ENUM (
+    'active',
+    'blocked'
+);
+
+CREATE TYPE invitation_status AS ENUM (
+    'pending',
+    'accepted',
+    'declined'
+);
+
+CREATE TYPE one_time_code_purpose AS ENUM (
+    'email_verification',
+    'password_reset'
+);
+
 CREATE TABLE clients(
     id_client bigint generated always as identity,
     PRIMARY KEY (id_client)
@@ -89,7 +105,7 @@ CREATE TABLE group_memberships(
 CREATE TABLE change_history_entries(
     id_change_history_entry bigint generated always as identity,
     id_user_account bigint,
-    changed_at timestamp,
+    changed_at timestamptz,
     changed_table varchar(50),
     changed_record_id integer,
     old_value text,
@@ -115,9 +131,9 @@ CREATE TABLE invitations(
     id_recipient_user_account bigint,
     invited_email varchar(254),
     role varchar(50),
-    status varchar(10),
-    sent_at timestamp,
-    answered_at timestamp,
+    status invitation_status,
+    sent_at timestamptz,
+    answered_at timestamptz,
     PRIMARY KEY (id_invitation),
     FOREIGN KEY (id_company) REFERENCES companies(id_company),
     FOREIGN KEY (id_sender_user_account) REFERENCES user_accounts(id_user_account),
@@ -127,11 +143,11 @@ CREATE TABLE invitations(
 CREATE TABLE one_time_codes(
     id_one_time_code bigint generated always as identity,
     id_user_account bigint,
-    purpose varchar(30),
+    purpose one_time_code_purpose,
     code_hash varchar(255),
-    sent_at timestamp,
-    expires_at timestamp,
-    used_at timestamp,
+    sent_at timestamptz,
+    expires_at timestamptz,
+    used_at timestamptz,
     PRIMARY KEY (id_one_time_code),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account)
 );

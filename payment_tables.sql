@@ -1,5 +1,18 @@
 BEGIN TRANSACTION;
 
+CREATE TYPE payment_status AS ENUM (
+    'pending',
+    'paid',
+    'failed'
+);
+
+CREATE TYPE subscription_end_reason AS ENUM (
+    'tier_change',
+    'client_blocked',
+    'unpaid',
+    'client_cancelled'
+);
+
 CREATE TABLE invoices(
     id_invoice bigint generated always as identity not null unique,
     invoice_number character varying(30),
@@ -13,7 +26,7 @@ CREATE TABLE subscriptions(
     id_tier bigint,
     starts_on date,
     ends_on date,
-    end_reason character varying(30),
+    end_reason subscription_end_reason,
     PRIMARY KEY (id_subscription)
 );
 
@@ -26,7 +39,7 @@ CREATE TABLE invoice_items(
 
 CREATE TABLE tiers(
     id_tier bigint generated always as identity not null unique,
-    name character varying(30),
+    name character varying(50),
     position integer,
     retired_on date,
     PRIMARY KEY (id_tier)
@@ -39,11 +52,11 @@ CREATE TABLE payment_methods(
 
 CREATE TABLE payments(
     id_payment bigint generated always as identity not null unique,
-    amount numeric,
+    amount numeric(12,2),
     currency character(3),
     due_on date,
     paid_on date,
-    status character varying(10),
+    status payment_status,
     PRIMARY KEY (id_payment)
 );
 
@@ -53,7 +66,7 @@ CREATE TABLE subscription_months(
     id_payment bigint,
     month date,
     allowance_left integer,
-    price_charged numeric,
+    price_charged numeric(12,2),
     currency character(3),
     PRIMARY KEY (id_subscription_month),
     FOREIGN KEY (id_subscription) REFERENCES subscriptions(id_subscription),
@@ -63,7 +76,7 @@ CREATE TABLE subscription_months(
 CREATE TABLE refunds(
     id_refund bigint generated always as identity not null unique,
     id_payment bigint,
-    amount numeric,
+    amount numeric(12,2),
     currency character(3),
     refunded_on date,
     PRIMARY KEY (id_refund),
@@ -82,7 +95,7 @@ CREATE TABLE tier_allowances(
 CREATE TABLE tier_prices(
     id_tier_price bigint generated always as identity not null unique,
     id_tier bigint,
-    price numeric,
+    price numeric(12,2),
     currency character(3),
     valid_from date,
     PRIMARY KEY (id_tier_price),
@@ -93,10 +106,10 @@ CREATE TABLE token_purchases(
     id_token_purchase bigint generated always as identity not null unique,
     id_payment bigint,
     token_count integer,
-    unit_price numeric,
+    unit_price numeric(12,2),
     currency character(3),
-    total numeric,
-    purchased_at timestamp without time zone,
+    total numeric(12,2),
+    purchased_at timestamptz,
     PRIMARY KEY (id_token_purchase),
     FOREIGN KEY (id_payment) REFERENCES payments(id_payment)
 );
@@ -107,7 +120,7 @@ CREATE TABLE token_balance_entries(
     id_refund bigint,
     token_change integer,
     reason character varying(30),
-    recorded_at timestamp without time zone,
+    recorded_at timestamptz,
     PRIMARY KEY (id_token_balance_entry),
     FOREIGN KEY (id_token_purchase) REFERENCES token_purchases(id_token_purchase),
     FOREIGN KEY (id_refund) REFERENCES refunds(id_refund)
@@ -115,7 +128,7 @@ CREATE TABLE token_balance_entries(
 
 CREATE TABLE token_prices(
     id_token_price bigint generated always as identity not null unique,
-    price numeric,
+    price numeric(12,2),
     currency character(3),
     valid_from date,
     PRIMARY KEY (id_token_price)
