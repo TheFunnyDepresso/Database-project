@@ -18,6 +18,19 @@ CREATE TABLE staff_members (
     PRIMARY KEY (id_staff_member)
 );
 
+-- only the hash of the session token is stored
+CREATE TABLE staff_sessions (
+    id_staff_session bigint generated always as identity,
+    id_staff_member bigint not null,
+    token_hash varchar(255) not null unique,
+    issued_at timestamptz not null,
+    expires_at timestamptz not null,
+    revoked_at timestamptz,
+    PRIMARY KEY (id_staff_session),
+    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member),
+    CHECK (expires_at > issued_at)
+);
+
 CREATE TABLE block_records (
     id_staff_member bigint,
     action block_action,

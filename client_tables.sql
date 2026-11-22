@@ -40,11 +40,24 @@ CREATE TABLE user_accounts(
     FOREIGN KEY (id_client) REFERENCES clients(id_client)
 );
 
+CREATE TABLE user_sessions(
+    id_user_session bigint generated always as identity,
+    id_user_account bigint not null,
+    token_hash varchar(255) not null unique,
+    issued_at timestamptz not null,
+    expires_at timestamptz not null,
+    revoked_at timestamptz,
+    PRIMARY KEY (id_user_session),
+    FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account),
+    CHECK (expires_at > issued_at)
+);
+
 CREATE TABLE companies (
     id_company bigint generated always as identity,
     id_client bigint not null,
     name varchar(150) not null unique,
     billing_data text not null,
+    status company_status not null default 'active',
     PRIMARY KEY (id_company),
     FOREIGN KEY (id_client) REFERENCES clients(id_client)
 );
@@ -90,10 +103,11 @@ CREATE TABLE membership_roles(
     id_membership_role bigint generated always as identity,
     id_membership bigint,
     id_made_by_user_account bigint,
-    role varchar(50),
+    id_company_role bigint,
     effective_on date,
     PRIMARY KEY (id_membership_role),
     FOREIGN KEY (id_membership) REFERENCES memberships(id_membership),
+    FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role),
     FOREIGN KEY (id_made_by_user_account) REFERENCES user_accounts(id_user_account)
 );
 
@@ -124,7 +138,7 @@ CREATE TABLE change_history_entries(
     id_user_account bigint,
     changed_at timestamptz,
     changed_table varchar(50),
-    changed_record_id integer,
+    changed_record_key jsonb, -- full key of the changed row
     old_value text,
     new_value text,
     PRIMARY KEY (id_change_history_entry),
@@ -147,12 +161,13 @@ CREATE TABLE invitations(
     id_sender_user_account bigint,
     id_recipient_user_account bigint,
     invited_email varchar(254),
-    role varchar(50),
+    id_company_role bigint,
     status invitation_status,
     sent_at timestamptz,
     answered_at timestamptz,
     PRIMARY KEY (id_invitation),
     FOREIGN KEY (id_company) REFERENCES companies(id_company),
+    FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role),
     FOREIGN KEY (id_sender_user_account) REFERENCES user_accounts(id_user_account),
     FOREIGN KEY (id_recipient_user_account) REFERENCES user_accounts(id_user_account)
 );

@@ -32,6 +32,7 @@ CREATE TABLE access_tokens(
     token_hash varchar(255) not null unique,
     issued_at timestamptz not null,
     expires_at timestamptz not null,
+    revoked_at timestamptz,
     PRIMARY KEY (id_access_token)
 );
 

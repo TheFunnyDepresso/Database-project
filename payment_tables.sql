@@ -65,17 +65,24 @@ CREATE TABLE tiers(
 
 CREATE TABLE payment_methods(
     id_payment_method bigint generated always as identity not null unique,
+    provider_reference character varying(100),
+    card_last4 character(4),
     PRIMARY KEY (id_payment_method)
 );
 
 CREATE TABLE payments(
     id_payment bigint generated always as identity not null unique,
     amount numeric(12,2),
-    currency character(3),
+    id_currency character(3),
+    id_exchange_rate bigint,
+    amount_pln numeric(12,2),
+    provider_transaction_no character varying(100) unique,
     due_on date,
     paid_on date,
     status payment_status,
-    PRIMARY KEY (id_payment)
+    PRIMARY KEY (id_payment),
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency),
+    FOREIGN KEY (id_exchange_rate) REFERENCES exchange_rates(id_exchange_rate)
 );
 
 CREATE TABLE subscription_months(
@@ -92,7 +99,7 @@ CREATE TABLE refunds(
     id_refund bigint generated always as identity not null unique,
     id_payment bigint,
     amount numeric(12,2),
-    currency character(3),
+    amount_pln numeric(12,2),
     refunded_on date,
     PRIMARY KEY (id_refund),
     FOREIGN KEY (id_payment) REFERENCES payments(id_payment)
