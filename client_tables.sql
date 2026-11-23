@@ -24,6 +24,7 @@ CREATE TYPE one_time_code_purpose AS ENUM (
 
 CREATE TABLE clients(
     id_client bigint generated always as identity,
+    token_balance integer not null default 0,
     PRIMARY KEY (id_client)
 );
 
@@ -104,8 +105,9 @@ CREATE TABLE membership_roles(
     id_membership bigint not null,
     id_made_by_user_account bigint,
     id_company_role bigint not null,
-    effective_on timestamptz not null,
+    effective_at timestamptz not null default now(),
     PRIMARY KEY (id_membership_role),
+    UNIQUE (id_membership, effective_at),
     FOREIGN KEY (id_membership) REFERENCES memberships(id_membership),
     FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role),
     FOREIGN KEY (id_made_by_user_account) REFERENCES user_accounts(id_user_account)

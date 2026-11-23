@@ -32,7 +32,6 @@ CREATE TABLE single_reservations (
     status single_reservation_status not null default 'confirmed',
     cancelled_at timestamptz,
     cancel_reason varchar(255),
-    repeat_date date,
     PRIMARY KEY (id_single_reservation),
     FOREIGN KEY (id_reservation) REFERENCES reservations(id_reservation)
 );

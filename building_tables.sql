@@ -17,27 +17,30 @@ CREATE TABLE buildings (
 );
 
 CREATE TABLE floors (
-    id_building bigint,
-    floor_number integer,
+    id_floor bigint generated always as identity,
+    id_building bigint not null,
+    floor_number integer not null,
     id_outline bigint,
     center_x numeric(10,3),
     center_y numeric(10,3),
     retired_on date,
-    PRIMARY KEY (id_building, floor_number),
+    PRIMARY KEY (id_floor),
+    UNIQUE (id_building, floor_number),
     FOREIGN KEY(id_building) REFERENCES buildings(id_building),
     FOREIGN KEY (id_outline) REFERENCES outlines(id_outline)
 );
 
 CREATE TABLE rooms (
-    id_building bigint,
-    floor_number integer,
-    room_number varchar(20),
+    id_room bigint generated always as identity,
+    id_floor bigint not null,
+    room_number varchar(20) not null,
     id_outline bigint,
     center_x numeric(10,3),
     center_y numeric(10,3),
     retired_on date,
-    PRIMARY KEY (id_building, floor_number, room_number),
-    FOREIGN KEY (id_building, floor_number) REFERENCES floors(id_building, floor_number),
+    PRIMARY KEY (id_room),
+    UNIQUE (id_floor, room_number),
+    FOREIGN KEY (id_floor) REFERENCES floors(id_floor),
     FOREIGN KEY (id_outline) REFERENCES outlines(id_outline)
 );
 
@@ -51,9 +54,7 @@ CREATE TABLE space_types (
 
 CREATE TABLE spaces (
     id_space bigint generated always as identity,
-    id_building bigint not null,
-    floor_number integer not null,
-    room_number varchar(20) not null,
+    id_room bigint not null,
     id_space_type bigint not null ,
     name varchar(100) not null,
     capacity integer not null,
@@ -62,8 +63,8 @@ CREATE TABLE spaces (
     center_y numeric(10,3),
     retired_on date,
     PRIMARY KEY (id_space),
-    UNIQUE (id_building, floor_number, room_number, name),
-    FOREIGN KEY (id_building, floor_number, room_number) REFERENCES rooms(id_building, floor_number, room_number),
+    UNIQUE (id_room, name),
+    FOREIGN KEY (id_room) REFERENCES rooms(id_room),
     FOREIGN KEY (id_space_type) REFERENCES space_types(id_space_type)
 );
 
@@ -81,12 +82,10 @@ CREATE TABLE opening_hours (
 );
 
 CREATE TABLE closed_days (
-    id_closed_day bigint generated always as identity,
     id_building bigint not null ,
     closed_on date not null ,
     reason character varying(255) not null,
-    PRIMARY KEY (id_closed_day),
-    UNIQUE (id_building, closed_on),
+    PRIMARY KEY (id_building, closed_on),
     FOREIGN KEY (id_building) REFERENCES buildings(id_building)
 );
 
@@ -99,11 +98,12 @@ CREATE TABLE space_token_costs (
 );
 
 CREATE TABLE out_of_order_periods (
-    id_space bigint,
-    starts_at timestamptz,
-    ends_at timestamptz,
+    id_out_of_order_period bigint generated always as identity,
+    id_space bigint not null,
+    starts_at timestamptz not null,
+    ends_at timestamptz not null,
     reason varchar(255),
-    PRIMARY KEY (id_space, starts_at),
+    PRIMARY KEY (id_out_of_order_period),
     FOREIGN KEY (id_space) REFERENCES spaces(id_space)
 );
 

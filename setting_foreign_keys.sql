@@ -123,6 +123,8 @@ ALTER TABLE token_balance_entries ADD CONSTRAINT chk_token_balance_entry_one_sou
 --reservation
 
 ALTER TABLE single_reservations ADD COLUMN id_periodic_reservation bigint;
+ALTER TABLE single_reservations ADD CONSTRAINT uq_single_reservation_repeat
+    UNIQUE (id_periodic_reservation, starts_at);
 ALTER TABLE single_reservations ADD CONSTRAINT fk_single_reservation_periodic_reservation
     FOREIGN KEY (id_periodic_reservation) REFERENCES periodic_reservations(id_periodic_reservation);
 

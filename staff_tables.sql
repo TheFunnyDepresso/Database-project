@@ -32,19 +32,21 @@ CREATE TABLE staff_sessions (
 );
 
 CREATE TABLE block_records (
-    id_staff_member bigint,
+    id_block_record bigint generated always as identity,
+    id_staff_member bigint not null,
     action block_action not null,
-    occurred_at timestamptz default now(),
+    occurred_at timestamptz not null default now(),
     cause varchar(255),
-    PRIMARY KEY (id_staff_member, occurred_at)
+    PRIMARY KEY (id_block_record)
 );
 
 CREATE TABLE staff_payments (
-    id_staff_member bigint,
+    id_staff_payment bigint generated always as identity,
+    id_staff_member bigint not null,
     amount numeric(12,2) not null,
-    paid_on date,
+    paid_on date not null,
     account_number bytea not null,
-    PRIMARY KEY (id_staff_member, paid_on)
+    PRIMARY KEY (id_staff_payment)
 );
 
 CREATE TABLE staff_permissions (
@@ -73,12 +75,13 @@ CREATE TABLE staff_role_permissions (
 );
 
 CREATE TABLE staff_role_assignments (
-    id_staff_member bigint,
-    id_staff_role bigint,
+    id_staff_role_assignment bigint generated always as identity,
+    id_staff_member bigint not null,
+    id_staff_role bigint not null,
     id_building bigint,
     starts_on date not null,
     ends_on date,
-    PRIMARY KEY (id_staff_role, id_staff_member),
+    PRIMARY KEY (id_staff_role_assignment),
     FOREIGN KEY (id_building) REFERENCES buildings(id_building)
 );
 
