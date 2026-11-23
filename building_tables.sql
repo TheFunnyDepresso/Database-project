@@ -110,6 +110,8 @@ CREATE TABLE out_of_order_periods (
     reason varchar(255),
     PRIMARY KEY (id_out_of_order_period),
     CONSTRAINT chk_out_of_order_period_order CHECK (ends_at > starts_at),
+    CONSTRAINT excl_out_of_order_period_space EXCLUDE USING gist (id_space WITH =,
+        tstzrange(starts_at, ends_at) WITH &&),
     FOREIGN KEY (id_space) REFERENCES spaces(id_space) ON DELETE RESTRICT
 );
 

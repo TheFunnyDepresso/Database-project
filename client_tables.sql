@@ -97,6 +97,7 @@ CREATE TABLE memberships(
     PRIMARY KEY (id_membership),
     CONSTRAINT chk_membership_order CHECK (removed_on >= joined_on),
     CONSTRAINT chk_membership_removed_by CHECK (removed_on IS NOT NULL OR id_removed_by_user_account IS NULL),
+    CONSTRAINT excl_membership_period EXCLUDE USING gist (id_user_account WITH =, id_company WITH =, daterange(joined_on, removed_on, '[)') WITH &&),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT,
     FOREIGN KEY (id_company) REFERENCES companies(id_company) ON DELETE RESTRICT,
     FOREIGN KEY (id_removed_by_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
@@ -137,6 +138,8 @@ CREATE TABLE group_memberships(
     ends_on date,
     PRIMARY KEY (id_group_membership),
     CONSTRAINT chk_group_membership_order CHECK (ends_on >= starts_on),
+    CONSTRAINT excl_group_membership_period EXCLUDE USING gist (id_user_group WITH =,
+        id_user_account WITH =, daterange(starts_on, ends_on, '[]') WITH &&),
     FOREIGN KEY (id_user_group) REFERENCES user_groups(id_user_group) ON DELETE RESTRICT,
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
 );
@@ -200,8 +203,6 @@ CREATE TABLE one_time_codes(
 );
 
 CREATE UNIQUE INDEX uq_user_account_email ON user_accounts (lower(btrim(email)));
-CREATE UNIQUE INDEX uq_membership_current ON memberships (id_user_account, id_company) WHERE removed_on IS NULL;
-CREATE UNIQUE INDEX uq_group_membership_current ON group_memberships (id_user_group, id_user_account) WHERE ends_on IS NULL;
 CREATE UNIQUE INDEX uq_invitation_pending ON invitations (id_company, lower(btrim(invited_email))) WHERE status = 'pending';
 
 COMMIT;

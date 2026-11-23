@@ -86,6 +86,8 @@ CREATE TABLE staff_role_assignments (
     ends_on date,
     PRIMARY KEY (id_staff_role_assignment),
     CONSTRAINT chk_staff_role_assignment_order CHECK (ends_on >= starts_on),
+    CONSTRAINT excl_staff_role_assignment_period EXCLUDE USING gist (id_staff_member WITH =, id_staff_role
+        WITH =, (coalesce(id_building, 0)) WITH =, daterange(starts_on, ends_on, '[]') WITH &&),
     FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT,
     FOREIGN KEY (id_staff_role) REFERENCES staff_roles(id_staff_role) ON DELETE RESTRICT,
     FOREIGN KEY (id_building) REFERENCES buildings(id_building) ON DELETE RESTRICT

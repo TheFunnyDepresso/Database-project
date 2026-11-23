@@ -49,6 +49,8 @@ CREATE TABLE subscriptions(
     PRIMARY KEY (id_subscription),
     CONSTRAINT chk_subscription_order CHECK (ends_on >= starts_on),
     CONSTRAINT chk_subscription_end_reason CHECK ((ends_on IS NULL) = (end_reason IS NULL)),
+    CONSTRAINT excl_subscription_period EXCLUDE USING gist (id_client WITH =,
+        daterange(starts_on, ends_on, '[]') WITH &&),
     FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT,
     FOREIGN KEY (id_tier) REFERENCES tiers(id_tier) ON DELETE RESTRICT
 );
@@ -163,7 +165,5 @@ CREATE TABLE token_prices(
     UNIQUE (id_currency, valid_from),
     FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
 );
-
-CREATE UNIQUE INDEX uq_subscription_active ON subscriptions (id_client) WHERE ends_on IS NULL;
 
 COMMIT;
