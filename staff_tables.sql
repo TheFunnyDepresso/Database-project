@@ -64,7 +64,6 @@ CREATE TABLE staff_roles (
     id_staff_role bigint generated always as identity,
     name varchar(50) not null unique check (btrim(name) <> ''),
     id_inherits_from_staff_role bigint,
-    has_all_permissions boolean not null default false,
     PRIMARY KEY (id_staff_role),
     FOREIGN KEY (id_inherits_from_staff_role) REFERENCES staff_roles(id_staff_role) ON DELETE RESTRICT
 );
