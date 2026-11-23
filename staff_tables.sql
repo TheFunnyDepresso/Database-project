@@ -7,27 +7,28 @@ CREATE TYPE block_action AS ENUM (
 
 CREATE TABLE staff_members (
     id_staff_member bigint generated always as identity,
-    name varchar(150) not null,
-    email varchar(254) not null,
+    name varchar(150) not null check (btrim(name) <> ''),
+    email varchar(254) not null check (btrim(email) ~ '^[^[:space:]@]+@[^[:space:]@]+$'),
     contact_data varchar(255),
     bank_account_number bytea not null,
     payroll_info text,
     employed_from date not null,
     employed_until date,
-    password_hash varchar(255) not null,
-    PRIMARY KEY (id_staff_member)
+    password_hash varchar(255) not null check (btrim(password_hash) <> ''),
+    PRIMARY KEY (id_staff_member),
+    CONSTRAINT chk_staff_member_order CHECK (employed_until >= employed_from)
 );
 
 CREATE TABLE staff_sessions (
     id_staff_session bigint generated always as identity,
     id_staff_member bigint not null,
-    token_hash varchar(255) not null unique,
+    token_hash varchar(255) not null unique check (btrim(token_hash) <> ''),
     issued_at timestamptz not null default now(),
     expires_at timestamptz not null,
     revoked_at timestamptz,
     PRIMARY KEY (id_staff_session),
-    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT,
-    CHECK (expires_at > issued_at)
+    CONSTRAINT chk_staff_session_order CHECK (expires_at > issued_at AND revoked_at >= issued_at),
+    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT
 );
 
 CREATE TABLE block_records (
@@ -44,7 +45,7 @@ CREATE TABLE block_records (
 CREATE TABLE staff_payments (
     id_staff_payment bigint generated always as identity,
     id_staff_member bigint not null,
-    amount numeric(12,2) not null,
+    amount numeric(12,2) not null check (amount > 0),
     paid_on date not null,
     account_number bytea not null,
     PRIMARY KEY (id_staff_payment),
@@ -53,7 +54,7 @@ CREATE TABLE staff_payments (
 
 CREATE TABLE staff_permissions (
     id_staff_permission bigint generated always as identity,
-    code varchar(50) not null unique,
+    code varchar(50) not null unique check (btrim(code) <> ''),
     description text,
     is_building_level boolean not null,
     PRIMARY KEY (id_staff_permission)
@@ -61,7 +62,7 @@ CREATE TABLE staff_permissions (
 
 CREATE TABLE staff_roles (
     id_staff_role bigint generated always as identity,
-    name varchar(50) not null unique,
+    name varchar(50) not null unique check (btrim(name) <> ''),
     id_inherits_from_staff_role bigint,
     has_all_permissions boolean not null default false,
     PRIMARY KEY (id_staff_role),
@@ -84,6 +85,7 @@ CREATE TABLE staff_role_assignments (
     starts_on date not null,
     ends_on date,
     PRIMARY KEY (id_staff_role_assignment),
+    CONSTRAINT chk_staff_role_assignment_order CHECK (ends_on >= starts_on),
     FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT,
     FOREIGN KEY (id_staff_role) REFERENCES staff_roles(id_staff_role) ON DELETE RESTRICT,
     FOREIGN KEY (id_building) REFERENCES buildings(id_building) ON DELETE RESTRICT
