@@ -15,20 +15,8 @@ CREATE TYPE subscription_end_reason AS ENUM (
 
 CREATE TABLE currencies(
     id_currency character(3) not null check (id_currency ~ '^[A-Z]{3}$'),
-    name character varying(50) not null unique check (btrim(name) <> ''),
     retired_on date,
     PRIMARY KEY (id_currency)
-);
-
--- PLN has no rate
-CREATE TABLE exchange_rates(
-    id_exchange_rate bigint generated always as identity not null unique,
-    id_currency character(3) not null,
-    rate_to_pln numeric(18,6) not null CHECK (rate_to_pln > 0),
-    valid_from timestamptz not null,
-    PRIMARY KEY (id_exchange_rate),
-    UNIQUE (id_currency, valid_from),
-    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
 );
 
 CREATE TABLE invoices(
@@ -54,12 +42,14 @@ CREATE TABLE subscriptions(
     id_tier bigint not null,
     id_client bigint not null,
     id_payment_method bigint not null,
+    id_currency character(3) not null,
     starts_on date not null,
     ends_on date,
     end_reason subscription_end_reason,
     PRIMARY KEY (id_subscription),
     CONSTRAINT chk_subscription_order CHECK (ends_on >= starts_on),
     CONSTRAINT chk_subscription_end_reason CHECK ((ends_on IS NULL) = (end_reason IS NULL)),
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT,
     FOREIGN KEY (id_tier) REFERENCES tiers(id_tier) ON DELETE RESTRICT
 );
 
@@ -83,10 +73,8 @@ CREATE TABLE payments(
     id_payment bigint generated always as identity not null unique,
     amount numeric(12,2) not null check (amount > 0),
     id_currency character(3) not null,
-    id_exchange_rate bigint,
     id_token_purchase bigint,
     id_subscription_month bigint,
-    amount_pln numeric(12,2) not null check (amount_pln > 0),
     provider_transaction_no character varying(100) unique,
     due_on date not null,
     paid_on date,
@@ -95,10 +83,7 @@ CREATE TABLE payments(
     CONSTRAINT chk_payment_one_item CHECK (num_nonnulls(id_token_purchase, id_subscription_month) = 1),
     CONSTRAINT chk_payment_paid CHECK ((status = 'paid') = (paid_on IS NOT NULL)),
     CONSTRAINT chk_payment_provider_no CHECK (status <> 'paid' OR provider_transaction_no IS NOT NULL),
-    CONSTRAINT chk_payment_rate CHECK ((id_currency = 'PLN') = (id_exchange_rate IS NULL)),
-    CONSTRAINT chk_payment_pln_amount CHECK (id_currency <> 'PLN' OR amount_pln = amount),
-    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT,
-    FOREIGN KEY (id_exchange_rate) REFERENCES exchange_rates(id_exchange_rate) ON DELETE RESTRICT
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
 );
 
 CREATE TABLE subscription_months(
@@ -116,7 +101,6 @@ CREATE TABLE refunds(
     id_refund bigint generated always as identity not null unique,
     id_payment bigint not null,
     amount numeric(12,2) not null check (amount > 0),
-    amount_pln numeric(12,2) not null check (amount_pln > 0),
     refunded_on date not null,
     PRIMARY KEY (id_refund),
     FOREIGN KEY (id_payment) REFERENCES payments(id_payment) ON DELETE RESTRICT
@@ -135,22 +119,26 @@ CREATE TABLE tier_allowances(
 CREATE TABLE tier_prices(
     id_tier_price bigint generated always as identity not null unique,
     id_tier bigint not null,
+    id_currency character(3) not null,
     price numeric(12,2) not null check (price >= 0),
     valid_from date not null,
     PRIMARY KEY (id_tier_price),
-    UNIQUE (id_tier, valid_from),
-    FOREIGN KEY (id_tier) REFERENCES tiers(id_tier) ON DELETE RESTRICT
+    UNIQUE (id_tier, id_currency, valid_from),
+    FOREIGN KEY (id_tier) REFERENCES tiers(id_tier) ON DELETE RESTRICT,
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
 );
 
 CREATE TABLE token_purchases(
     id_token_purchase bigint generated always as identity not null unique,
     id_client bigint not null,
+    id_currency character(3) not null,
     token_count integer not null check (token_count > 0),
     unit_price numeric(12,2) not null check (unit_price >= 0),
     total numeric(12,2) not null check (total >= 0),
     purchased_at timestamptz not null default now(),
     PRIMARY KEY (id_token_purchase),
-    CONSTRAINT chk_token_purchase_total CHECK (total = token_count * unit_price)
+    CONSTRAINT chk_token_purchase_total CHECK (total = token_count * unit_price),
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
 );
 
 CREATE TABLE token_balance_entries(
@@ -168,9 +156,12 @@ CREATE TABLE token_balance_entries(
 
 CREATE TABLE token_prices(
     id_token_price bigint generated always as identity not null unique,
+    id_currency character(3) not null,
     price numeric(12,2) not null check (price >= 0),
-    valid_from date not null unique,
-    PRIMARY KEY (id_token_price)
+    valid_from date not null,
+    PRIMARY KEY (id_token_price),
+    UNIQUE (id_currency, valid_from),
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
 );
 
 CREATE UNIQUE INDEX uq_subscription_active ON subscriptions (id_client) WHERE ends_on IS NULL;
