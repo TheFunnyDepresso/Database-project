@@ -34,7 +34,6 @@ ALTER TABLE payment_methods ADD FOREIGN KEY (id_client) REFERENCES clients(id_cl
 ALTER TABLE subscriptions ADD FOREIGN KEY (id_payment_method) REFERENCES payment_methods(id_payment_method) ON DELETE RESTRICT;
 ALTER TABLE invoice_items ADD FOREIGN KEY (id_payment) REFERENCES payments(id_payment) ON DELETE RESTRICT;
 ALTER TABLE payments ADD FOREIGN KEY (id_token_purchase) REFERENCES token_purchases(id_token_purchase) ON DELETE RESTRICT;
-ALTER TABLE payments ADD FOREIGN KEY (id_subscription_month) REFERENCES subscription_months(id_subscription_month) ON DELETE RESTRICT;
 ALTER TABLE token_balance_entries ADD FOREIGN KEY (id_single_reservation) REFERENCES single_reservations(id_single_reservation) ON DELETE RESTRICT;
 
 --reservation

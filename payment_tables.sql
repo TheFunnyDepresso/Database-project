@@ -76,35 +76,31 @@ CREATE TABLE payments(
     amount numeric(12,2) not null check (amount > 0),
     id_currency character(3) not null,
     id_token_purchase bigint,
-    id_subscription_month bigint,
+    id_subscription bigint,
+    period_starts_on date,
     provider_transaction_no character varying(100) unique,
     due_on date not null,
     paid_on date,
     status payment_status not null default 'pending',
     PRIMARY KEY (id_payment),
-    CONSTRAINT chk_payment_one_item CHECK (num_nonnulls(id_token_purchase, id_subscription_month) = 1),
+    CONSTRAINT chk_payment_one_item CHECK (num_nonnulls(id_token_purchase, id_subscription) = 1),
+    CONSTRAINT chk_payment_period CHECK ((id_subscription IS NULL) = (period_starts_on IS NULL)),
     CONSTRAINT chk_payment_paid CHECK ((status = 'paid') = (paid_on IS NOT NULL)),
     CONSTRAINT chk_payment_provider_no CHECK (status <> 'paid' OR provider_transaction_no IS NOT NULL),
-    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
-);
-
-CREATE TABLE subscription_months(
-    id_subscription_month bigint generated always as identity not null unique,
-    id_subscription bigint not null,
-    month date not null check (month = date_trunc('month', month)),
-    allowance_left integer not null check (allowance_left >= 0),
-    price_charged numeric(12,2) not null check (price_charged >= 0),
-    PRIMARY KEY (id_subscription_month),
-    UNIQUE (id_subscription, month),
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT,
     FOREIGN KEY (id_subscription) REFERENCES subscriptions(id_subscription) ON DELETE RESTRICT
 );
 
-CREATE TABLE refunds(
-    id_refund bigint generated always as identity not null unique,
-    id_payment bigint not null,
-    amount numeric(12,2) not null check (amount > 0),
-    refunded_on date not null,
-    PRIMARY KEY (id_refund),
+CREATE TABLE subscription_periods(
+    id_subscription_period bigint generated always as identity not null unique,
+    id_subscription bigint not null,
+    id_payment bigint not null unique,
+    starts_on date not null,
+    allowance_left integer not null check (allowance_left >= 0),
+    price_charged numeric(12,2) not null check (price_charged >= 0),
+    PRIMARY KEY (id_subscription_period),
+    UNIQUE (id_subscription, starts_on),
+    FOREIGN KEY (id_subscription) REFERENCES subscriptions(id_subscription) ON DELETE RESTRICT,
     FOREIGN KEY (id_payment) REFERENCES payments(id_payment) ON DELETE RESTRICT
 );
 
@@ -146,14 +142,12 @@ CREATE TABLE token_purchases(
 CREATE TABLE token_balance_entries(
     id_token_balance_entry bigint generated always as identity not null unique,
     id_token_purchase bigint unique,
-    id_refund bigint unique,
     id_single_reservation bigint,
     token_change integer not null check (token_change <> 0),
     recorded_at timestamptz not null default now(),
     PRIMARY KEY (id_token_balance_entry),
-    CONSTRAINT chk_token_balance_entry_one_source CHECK (num_nonnulls(id_token_purchase, id_single_reservation, id_refund) = 1),
-    FOREIGN KEY (id_token_purchase) REFERENCES token_purchases(id_token_purchase) ON DELETE RESTRICT,
-    FOREIGN KEY (id_refund) REFERENCES refunds(id_refund) ON DELETE RESTRICT
+    CONSTRAINT chk_token_balance_entry_one_source CHECK (num_nonnulls(id_token_purchase, id_single_reservation) = 1),
+    FOREIGN KEY (id_token_purchase) REFERENCES token_purchases(id_token_purchase) ON DELETE RESTRICT
 );
 
 CREATE TABLE token_prices(
