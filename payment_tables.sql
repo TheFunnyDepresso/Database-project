@@ -28,31 +28,16 @@ CREATE TABLE exchange_rates(
     valid_from timestamptz not null,
     PRIMARY KEY (id_exchange_rate),
     UNIQUE (id_currency, valid_from),
-    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency)
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
 );
 
 CREATE TABLE invoices(
     id_invoice bigint generated always as identity not null unique,
+    id_client bigint not null,
     invoice_number character varying(30) not null unique,
     issued_on date not null,
     billing_data_copy text not null,
     PRIMARY KEY (id_invoice)
-);
-
-CREATE TABLE subscriptions(
-    id_subscription bigint generated always as identity not null unique,
-    id_tier bigint not null,
-    starts_on date not null,
-    ends_on date,
-    end_reason subscription_end_reason,
-    PRIMARY KEY (id_subscription)
-);
-
-CREATE TABLE invoice_items(
-    id_invoice_item bigint generated always as identity not null unique,
-    id_invoice bigint not null,
-    PRIMARY KEY (id_invoice_item),
-    FOREIGN KEY (id_invoice) REFERENCES invoices(id_invoice)
 );
 
 CREATE TABLE tiers(
@@ -64,8 +49,29 @@ CREATE TABLE tiers(
     CONSTRAINT uq_tier_position UNIQUE (position) DEFERRABLE INITIALLY IMMEDIATE
 );
 
+CREATE TABLE subscriptions(
+    id_subscription bigint generated always as identity not null unique,
+    id_tier bigint not null,
+    id_client bigint not null,
+    id_payment_method bigint not null,
+    starts_on date not null,
+    ends_on date,
+    end_reason subscription_end_reason,
+    PRIMARY KEY (id_subscription),
+    FOREIGN KEY (id_tier) REFERENCES tiers(id_tier) ON DELETE RESTRICT
+);
+
+CREATE TABLE invoice_items(
+    id_invoice_item bigint generated always as identity not null unique,
+    id_invoice bigint not null,
+    id_payment bigint not null unique,
+    PRIMARY KEY (id_invoice_item),
+    FOREIGN KEY (id_invoice) REFERENCES invoices(id_invoice) ON DELETE RESTRICT
+);
+
 CREATE TABLE payment_methods(
     id_payment_method bigint generated always as identity not null unique,
+    id_client bigint not null,
     provider_reference character varying(100) not null unique,
     card_last4 character(4),
     PRIMARY KEY (id_payment_method)
@@ -76,14 +82,18 @@ CREATE TABLE payments(
     amount numeric(12,2) not null,
     id_currency character(3) not null,
     id_exchange_rate bigint,
+    id_token_purchase bigint,
+    id_subscription_month bigint,
     amount_pln numeric(12,2) not null,
     provider_transaction_no character varying(100) unique,
     due_on date not null,
     paid_on date,
     status payment_status not null default 'pending',
     PRIMARY KEY (id_payment),
-    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency),
-    FOREIGN KEY (id_exchange_rate) REFERENCES exchange_rates(id_exchange_rate)
+    -- a payment pays for exactly one thing
+    CONSTRAINT chk_payment_one_item CHECK (num_nonnulls(id_token_purchase, id_subscription_month) = 1),
+    FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT,
+    FOREIGN KEY (id_exchange_rate) REFERENCES exchange_rates(id_exchange_rate) ON DELETE RESTRICT
 );
 
 CREATE TABLE subscription_months(
@@ -94,7 +104,7 @@ CREATE TABLE subscription_months(
     price_charged numeric(12,2) not null,
     PRIMARY KEY (id_subscription_month),
     UNIQUE (id_subscription, month),
-    FOREIGN KEY (id_subscription) REFERENCES subscriptions(id_subscription)
+    FOREIGN KEY (id_subscription) REFERENCES subscriptions(id_subscription) ON DELETE RESTRICT
 );
 
 CREATE TABLE refunds(
@@ -104,7 +114,7 @@ CREATE TABLE refunds(
     amount_pln numeric(12,2) not null,
     refunded_on date not null,
     PRIMARY KEY (id_refund),
-    FOREIGN KEY (id_payment) REFERENCES payments(id_payment)
+    FOREIGN KEY (id_payment) REFERENCES payments(id_payment) ON DELETE RESTRICT
 );
 
 CREATE TABLE tier_allowances(
@@ -114,7 +124,7 @@ CREATE TABLE tier_allowances(
     valid_from date not null,
     PRIMARY KEY (id_tier_allowance),
     UNIQUE (id_tier, valid_from),
-    FOREIGN KEY (id_tier) REFERENCES tiers(id_tier)
+    FOREIGN KEY (id_tier) REFERENCES tiers(id_tier) ON DELETE RESTRICT
 );
 
 CREATE TABLE tier_prices(
@@ -124,11 +134,12 @@ CREATE TABLE tier_prices(
     valid_from date not null,
     PRIMARY KEY (id_tier_price),
     UNIQUE (id_tier, valid_from),
-    FOREIGN KEY (id_tier) REFERENCES tiers(id_tier)
+    FOREIGN KEY (id_tier) REFERENCES tiers(id_tier) ON DELETE RESTRICT
 );
 
 CREATE TABLE token_purchases(
     id_token_purchase bigint generated always as identity not null unique,
+    id_client bigint not null,
     token_count integer not null,
     unit_price numeric(12,2) not null,
     total numeric(12,2) not null,
@@ -140,11 +151,13 @@ CREATE TABLE token_balance_entries(
     id_token_balance_entry bigint generated always as identity not null unique,
     id_token_purchase bigint unique,
     id_refund bigint unique,
+    id_single_reservation bigint,
     token_change integer not null,
     recorded_at timestamptz not null default now(),
     PRIMARY KEY (id_token_balance_entry),
-    FOREIGN KEY (id_token_purchase) REFERENCES token_purchases(id_token_purchase),
-    FOREIGN KEY (id_refund) REFERENCES refunds(id_refund)
+    CONSTRAINT chk_token_balance_entry_one_source CHECK (num_nonnulls(id_token_purchase, id_single_reservation, id_refund) = 1),
+    FOREIGN KEY (id_token_purchase) REFERENCES token_purchases(id_token_purchase) ON DELETE RESTRICT,
+    FOREIGN KEY (id_refund) REFERENCES refunds(id_refund) ON DELETE RESTRICT
 );
 
 CREATE TABLE token_prices(
@@ -153,5 +166,7 @@ CREATE TABLE token_prices(
     valid_from date not null unique,
     PRIMARY KEY (id_token_price)
 );
+
+CREATE UNIQUE INDEX uq_subscription_active ON subscriptions (id_client) WHERE ends_on IS NULL;
 
 COMMIT;

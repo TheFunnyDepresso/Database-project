@@ -2,7 +2,7 @@ BEGIN TRANSACTION;
 
 CREATE TABLE outlines (
     id_outline bigint generated always as identity,
-    url text not null unique, -- url or path, shared by floors and rooms
+    url text not null unique,
     PRIMARY KEY (id_outline)
 );
 
@@ -26,8 +26,8 @@ CREATE TABLE floors (
     retired_on date,
     PRIMARY KEY (id_floor),
     UNIQUE (id_building, floor_number),
-    FOREIGN KEY(id_building) REFERENCES buildings(id_building),
-    FOREIGN KEY (id_outline) REFERENCES outlines(id_outline)
+    FOREIGN KEY(id_building) REFERENCES buildings(id_building) ON DELETE RESTRICT,
+    FOREIGN KEY (id_outline) REFERENCES outlines(id_outline) ON DELETE RESTRICT
 );
 
 CREATE TABLE rooms (
@@ -40,8 +40,8 @@ CREATE TABLE rooms (
     retired_on date,
     PRIMARY KEY (id_room),
     UNIQUE (id_floor, room_number),
-    FOREIGN KEY (id_floor) REFERENCES floors(id_floor),
-    FOREIGN KEY (id_outline) REFERENCES outlines(id_outline)
+    FOREIGN KEY (id_floor) REFERENCES floors(id_floor) ON DELETE RESTRICT,
+    FOREIGN KEY (id_outline) REFERENCES outlines(id_outline) ON DELETE RESTRICT
 );
 
 CREATE TABLE space_types (
@@ -64,8 +64,8 @@ CREATE TABLE spaces (
     retired_on date,
     PRIMARY KEY (id_space),
     UNIQUE (id_room, name),
-    FOREIGN KEY (id_room) REFERENCES rooms(id_room),
-    FOREIGN KEY (id_space_type) REFERENCES space_types(id_space_type)
+    FOREIGN KEY (id_room) REFERENCES rooms(id_room) ON DELETE RESTRICT,
+    FOREIGN KEY (id_space_type) REFERENCES space_types(id_space_type) ON DELETE RESTRICT
 );
 
 
@@ -78,7 +78,7 @@ CREATE TABLE opening_hours (
     valid_from date not null,
     PRIMARY KEY (id_opening_hour),
     UNIQUE (id_building, weekday, valid_from),
-    FOREIGN KEY (id_building) REFERENCES buildings(id_building)
+    FOREIGN KEY (id_building) REFERENCES buildings(id_building) ON DELETE RESTRICT
 );
 
 CREATE TABLE closed_days (
@@ -86,7 +86,7 @@ CREATE TABLE closed_days (
     closed_on date not null ,
     reason character varying(255) not null,
     PRIMARY KEY (id_building, closed_on),
-    FOREIGN KEY (id_building) REFERENCES buildings(id_building)
+    FOREIGN KEY (id_building) REFERENCES buildings(id_building) ON DELETE RESTRICT
 );
 
 CREATE TABLE space_token_costs (
@@ -94,17 +94,18 @@ CREATE TABLE space_token_costs (
     tokens_per_minute integer not null,
     valid_from date,
     PRIMARY KEY (id_space, valid_from),
-    FOREIGN KEY (id_space) REFERENCES spaces(id_space)
+    FOREIGN KEY (id_space) REFERENCES spaces(id_space) ON DELETE RESTRICT
 );
 
 CREATE TABLE out_of_order_periods (
     id_out_of_order_period bigint generated always as identity,
     id_space bigint not null,
+    id_staff_member bigint not null,
     starts_at timestamptz not null,
     ends_at timestamptz not null,
     reason varchar(255),
     PRIMARY KEY (id_out_of_order_period),
-    FOREIGN KEY (id_space) REFERENCES spaces(id_space)
+    FOREIGN KEY (id_space) REFERENCES spaces(id_space) ON DELETE RESTRICT
 );
 
 COMMIT;

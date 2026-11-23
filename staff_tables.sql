@@ -10,7 +10,7 @@ CREATE TABLE staff_members (
     name varchar(150) not null,
     email varchar(254) not null,
     contact_data varchar(255),
-    bank_account_number bytea not null, -- encrypted with pgcrypto
+    bank_account_number bytea not null,
     payroll_info text,
     employed_from date not null,
     employed_until date,
@@ -18,7 +18,6 @@ CREATE TABLE staff_members (
     PRIMARY KEY (id_staff_member)
 );
 
--- only the hash of the session token is stored
 CREATE TABLE staff_sessions (
     id_staff_session bigint generated always as identity,
     id_staff_member bigint not null,
@@ -27,17 +26,19 @@ CREATE TABLE staff_sessions (
     expires_at timestamptz not null,
     revoked_at timestamptz,
     PRIMARY KEY (id_staff_session),
-    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member),
+    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT,
     CHECK (expires_at > issued_at)
 );
 
 CREATE TABLE block_records (
     id_block_record bigint generated always as identity,
     id_staff_member bigint not null,
+    id_client bigint not null,
     action block_action not null,
     occurred_at timestamptz not null default now(),
     cause varchar(255),
-    PRIMARY KEY (id_block_record)
+    PRIMARY KEY (id_block_record),
+    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT
 );
 
 CREATE TABLE staff_payments (
@@ -46,7 +47,8 @@ CREATE TABLE staff_payments (
     amount numeric(12,2) not null,
     paid_on date not null,
     account_number bytea not null,
-    PRIMARY KEY (id_staff_payment)
+    PRIMARY KEY (id_staff_payment),
+    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT
 );
 
 CREATE TABLE staff_permissions (
@@ -63,15 +65,15 @@ CREATE TABLE staff_roles (
     id_inherits_from_staff_role bigint,
     has_all_permissions boolean not null default false,
     PRIMARY KEY (id_staff_role),
-    FOREIGN KEY (id_inherits_from_staff_role) REFERENCES staff_roles(id_staff_role)
+    FOREIGN KEY (id_inherits_from_staff_role) REFERENCES staff_roles(id_staff_role) ON DELETE RESTRICT
 );
 
 CREATE TABLE staff_role_permissions (
     id_staff_role bigint not null,
     id_staff_permission bigint not null,
     PRIMARY KEY (id_staff_role, id_staff_permission),
-    FOREIGN KEY (id_staff_role) REFERENCES staff_roles(id_staff_role),
-    FOREIGN KEY (id_staff_permission) REFERENCES staff_permissions(id_staff_permission)
+    FOREIGN KEY (id_staff_role) REFERENCES staff_roles(id_staff_role) ON DELETE RESTRICT,
+    FOREIGN KEY (id_staff_permission) REFERENCES staff_permissions(id_staff_permission) ON DELETE RESTRICT
 );
 
 CREATE TABLE staff_role_assignments (
@@ -82,7 +84,9 @@ CREATE TABLE staff_role_assignments (
     starts_on date not null,
     ends_on date,
     PRIMARY KEY (id_staff_role_assignment),
-    FOREIGN KEY (id_building) REFERENCES buildings(id_building)
+    FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT,
+    FOREIGN KEY (id_staff_role) REFERENCES staff_roles(id_staff_role) ON DELETE RESTRICT,
+    FOREIGN KEY (id_building) REFERENCES buildings(id_building) ON DELETE RESTRICT
 );
 
 CREATE UNIQUE INDEX uq_staff_member_email ON staff_members (lower(btrim(email)));
