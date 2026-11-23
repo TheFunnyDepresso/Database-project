@@ -24,12 +24,12 @@ CREATE TABLE reservations (
 CREATE TABLE single_reservations (
     id_single_reservation bigint generated always as identity,
     id_reservation bigint not null unique,
-    starts_at timestamptz,
-    ends_at timestamptz,
-    token_cost integer,
-    allowance_part integer,
-    bought_part integer,
-    status single_reservation_status,
+    starts_at timestamptz not null,
+    ends_at timestamptz not null,
+    token_cost integer not null,
+    allowance_part integer not null,
+    bought_part integer not null,
+    status single_reservation_status not null default 'confirmed',
     cancelled_at timestamptz,
     cancel_reason varchar(255),
     repeat_date date,
@@ -41,12 +41,12 @@ CREATE TABLE periodic_reservations (
     id_periodic_reservation bigint generated always as identity,
     id_reservation bigint not null unique,
     id_payment_method bigint,
-    status periodic_reservation_status,
-    start_time time,
-    end_time time,
-    starts_on date,
+    status periodic_reservation_status not null default 'active',
+    start_time time not null,
+    end_time time not null,
+    starts_on date not null,
     ends_on date,
-    weekday smallint,
+    weekday smallint not null,
     PRIMARY KEY (id_periodic_reservation),
     FOREIGN KEY (id_reservation) REFERENCES reservations(id_reservation),
     FOREIGN KEY (id_payment_method) REFERENCES payment_methods(id_payment_method)
@@ -54,8 +54,8 @@ CREATE TABLE periodic_reservations (
 
 CREATE TABLE reservation_requests (
     id_reservation_request bigint generated always as identity,
-    starts_at timestamptz,
-    ends_at timestamptz,
+    starts_at timestamptz not null,
+    ends_at timestamptz not null,
     PRIMARY KEY (id_reservation_request)
 );
 

@@ -7,14 +7,14 @@ CREATE TYPE block_action AS ENUM (
 
 CREATE TABLE staff_members (
     id_staff_member bigint generated always as identity,
-    name varchar(150),
-    email varchar(254),
+    name varchar(150) not null,
+    email varchar(254) not null,
     contact_data varchar(255),
-    bank_account_number bytea, -- encrypted with pgcrypto
+    bank_account_number bytea not null, -- encrypted with pgcrypto
     payroll_info text,
-    employed_from date,
+    employed_from date not null,
     employed_until date,
-    password_hash varchar(255),
+    password_hash varchar(255) not null,
     PRIMARY KEY (id_staff_member)
 );
 
@@ -23,7 +23,7 @@ CREATE TABLE staff_sessions (
     id_staff_session bigint generated always as identity,
     id_staff_member bigint not null,
     token_hash varchar(255) not null unique,
-    issued_at timestamptz not null,
+    issued_at timestamptz not null default now(),
     expires_at timestamptz not null,
     revoked_at timestamptz,
     PRIMARY KEY (id_staff_session),
@@ -33,17 +33,17 @@ CREATE TABLE staff_sessions (
 
 CREATE TABLE block_records (
     id_staff_member bigint,
-    action block_action,
-    occurred_at timestamptz,
+    action block_action not null,
+    occurred_at timestamptz default now(),
     cause varchar(255),
     PRIMARY KEY (id_staff_member, occurred_at)
 );
 
 CREATE TABLE staff_payments (
     id_staff_member bigint,
-    amount numeric(12,2),
+    amount numeric(12,2) not null,
     paid_on date,
-    account_number bytea, -- encrypted with pgcrypto
+    account_number bytea not null,
     PRIMARY KEY (id_staff_member, paid_on)
 );
 
@@ -57,7 +57,7 @@ CREATE TABLE staff_permissions (
 
 CREATE TABLE staff_roles (
     id_staff_role bigint generated always as identity,
-    name varchar(50),
+    name varchar(50) not null unique,
     id_inherits_from_staff_role bigint,
     has_all_permissions boolean not null default false,
     PRIMARY KEY (id_staff_role),
@@ -76,10 +76,12 @@ CREATE TABLE staff_role_assignments (
     id_staff_member bigint,
     id_staff_role bigint,
     id_building bigint,
-    starts_on date,
+    starts_on date not null,
     ends_on date,
     PRIMARY KEY (id_staff_role, id_staff_member),
     FOREIGN KEY (id_building) REFERENCES buildings(id_building)
 );
+
+CREATE UNIQUE INDEX uq_staff_member_email ON staff_members (lower(btrim(email)));
 
 COMMIT;

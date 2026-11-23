@@ -62,6 +62,7 @@ CREATE TABLE spaces (
     center_y numeric(10,3),
     retired_on date,
     PRIMARY KEY (id_space),
+    UNIQUE (id_building, floor_number, room_number, name),
     FOREIGN KEY (id_building, floor_number, room_number) REFERENCES rooms(id_building, floor_number, room_number),
     FOREIGN KEY (id_space_type) REFERENCES space_types(id_space_type)
 );
@@ -73,24 +74,25 @@ CREATE TABLE opening_hours (
     weekday smallint not null ,
     opens_at time not null ,
     closes_at time not null ,
-    valid_from date,
+    valid_from date not null,
     PRIMARY KEY (id_opening_hour),
+    UNIQUE (id_building, weekday, valid_from),
     FOREIGN KEY (id_building) REFERENCES buildings(id_building)
 );
 
 CREATE TABLE closed_days (
     id_closed_day bigint generated always as identity,
     id_building bigint not null ,
-    closed_on date unique not null ,
-    reason character varying(255),
+    closed_on date not null ,
+    reason character varying(255) not null,
     PRIMARY KEY (id_closed_day),
+    UNIQUE (id_building, closed_on),
     FOREIGN KEY (id_building) REFERENCES buildings(id_building)
 );
 
----????
 CREATE TABLE space_token_costs (
     id_space bigint,
-    tokens_per_minute integer,
+    tokens_per_minute integer not null,
     valid_from date,
     PRIMARY KEY (id_space, valid_from),
     FOREIGN KEY (id_space) REFERENCES spaces(id_space)

@@ -29,10 +29,10 @@ CREATE TABLE clients(
 
 CREATE TABLE user_accounts(
     id_user_account bigint generated always as identity,
-    id_client bigint not null,
+    id_client bigint not null unique,
     username varchar(50) not null unique,
     full_name varchar(150) not null,
-    email varchar(254) not null unique,
+    email varchar(254) not null,
     phone_number varchar(20) not null,
     password_hash varchar(255) not null,
     status account_status not null default 'unverified',
@@ -54,7 +54,7 @@ CREATE TABLE user_sessions(
 
 CREATE TABLE companies (
     id_company bigint generated always as identity,
-    id_client bigint not null,
+    id_client bigint not null unique,
     name varchar(150) not null unique,
     billing_data text not null,
     status company_status not null default 'active',
@@ -88,10 +88,10 @@ CREATE TABLE company_role_permissions(
 
 CREATE TABLE memberships(
     id_membership bigint generated always as identity,
-    id_user_account bigint,
-    id_company bigint,
+    id_user_account bigint not null,
+    id_company bigint not null,
     id_removed_by_user_account bigint,
-    joined_on date,
+    joined_on date not null,
     removed_on date,
     PRIMARY KEY (id_membership),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account),
@@ -101,10 +101,10 @@ CREATE TABLE memberships(
 
 CREATE TABLE membership_roles(
     id_membership_role bigint generated always as identity,
-    id_membership bigint,
+    id_membership bigint not null,
     id_made_by_user_account bigint,
-    id_company_role bigint,
-    effective_on date,
+    id_company_role bigint not null,
+    effective_on timestamptz not null,
     PRIMARY KEY (id_membership_role),
     FOREIGN KEY (id_membership) REFERENCES memberships(id_membership),
     FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role),
@@ -113,20 +113,21 @@ CREATE TABLE membership_roles(
 
 CREATE TABLE user_groups(
     id_user_group bigint generated always as identity,
-    id_company bigint,
-    id_created_by_user_account bigint,
-    name varchar(100),
-    created_on date,
+    id_company bigint not null,
+    id_created_by_user_account bigint not null,
+    name varchar(100) not null,
+    created_on date not null,
     PRIMARY KEY (id_user_group),
+    UNIQUE (id_company, name),
     FOREIGN KEY (id_company) REFERENCES companies(id_company),
     FOREIGN KEY (id_created_by_user_account) REFERENCES user_accounts(id_user_account)
 );
 
 CREATE TABLE group_memberships(
     id_group_membership bigint generated always as identity,
-    id_user_group bigint,
-    id_user_account bigint,
-    starts_on date,
+    id_user_group bigint not null,
+    id_user_account bigint not null,
+    starts_on date not null default current_date,
     ends_on date,
     PRIMARY KEY (id_group_membership),
     FOREIGN KEY (id_user_group) REFERENCES user_groups(id_user_group),
@@ -136,9 +137,9 @@ CREATE TABLE group_memberships(
 CREATE TABLE change_history_entries(
     id_change_history_entry bigint generated always as identity,
     id_user_account bigint,
-    changed_at timestamptz,
-    changed_table varchar(50),
-    changed_record_key jsonb, -- full key of the changed row
+    changed_at timestamptz not null default now(),
+    changed_table varchar(50) not null,
+    changed_record_key jsonb not null,
     old_value text,
     new_value text,
     PRIMARY KEY (id_change_history_entry),
@@ -147,23 +148,23 @@ CREATE TABLE change_history_entries(
 
 CREATE TABLE block_notices(
     id_block_notice bigint generated always as identity,
-    id_user_account bigint,
-    reason varchar(255),
-    sent_on date,
-    block_date date,
+    id_user_account bigint not null,
+    reason varchar(255) not null,
+    sent_on date not null,
+    block_date date not null,
     PRIMARY KEY (id_block_notice),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account)
 );
 
 CREATE TABLE invitations(
     id_invitation bigint generated always as identity,
-    id_company bigint,
-    id_sender_user_account bigint,
+    id_company bigint not null,
+    id_sender_user_account bigint not null,
     id_recipient_user_account bigint,
-    invited_email varchar(254),
-    id_company_role bigint,
-    status invitation_status,
-    sent_at timestamptz,
+    invited_email varchar(254) not null,
+    id_company_role bigint not null,
+    status invitation_status not null default 'pending',
+    sent_at timestamptz not null default now(),
     answered_at timestamptz,
     PRIMARY KEY (id_invitation),
     FOREIGN KEY (id_company) REFERENCES companies(id_company),
@@ -174,14 +175,19 @@ CREATE TABLE invitations(
 
 CREATE TABLE one_time_codes(
     id_one_time_code bigint generated always as identity,
-    id_user_account bigint,
-    purpose one_time_code_purpose,
-    code_hash varchar(255),
-    sent_at timestamptz,
-    expires_at timestamptz,
+    id_user_account bigint not null,
+    purpose one_time_code_purpose not null,
+    code_hash varchar(255) not null,
+    sent_at timestamptz not null default now(),
+    expires_at timestamptz not null,
     used_at timestamptz,
     PRIMARY KEY (id_one_time_code),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account)
 );
+
+CREATE UNIQUE INDEX uq_user_account_email ON user_accounts (lower(btrim(email)));
+CREATE UNIQUE INDEX uq_membership_current ON memberships (id_user_account, id_company) WHERE removed_on IS NULL;
+CREATE UNIQUE INDEX uq_group_membership_current ON group_memberships (id_user_group, id_user_account) WHERE ends_on IS NULL;
+CREATE UNIQUE INDEX uq_invitation_pending ON invitations (id_company, lower(btrim(invited_email))) WHERE status = 'pending';
 
 COMMIT;
