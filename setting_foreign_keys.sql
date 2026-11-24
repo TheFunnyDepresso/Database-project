@@ -42,10 +42,9 @@ ALTER TABLE reservation_requests ADD FOREIGN KEY (id_request) REFERENCES request
 ALTER TABLE single_reservations ADD FOREIGN KEY (id_cancelled_by_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT;
 ALTER TABLE single_reservations ADD FOREIGN KEY (id_cancelled_by_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT;
 ALTER TABLE reservations ADD FOREIGN KEY (id_client) REFERENCES clients(id_client) ON DELETE RESTRICT;
-ALTER TABLE reservations ADD FOREIGN KEY (id_space) REFERENCES spaces(id_space) ON DELETE RESTRICT;
 ALTER TABLE reservations ADD FOREIGN KEY (id_made_by_membership) REFERENCES memberships(id_membership) ON DELETE RESTRICT;
 ALTER TABLE reservation_requests ADD FOREIGN KEY (id_space) REFERENCES spaces(id_space) ON DELETE RESTRICT;
-ALTER TABLE reservations ADD FOREIGN KEY (id_reservation_request, id_space) REFERENCES reservation_requests(id_reservation_request, id_space) ON DELETE RESTRICT;
+ALTER TABLE reservations ADD FOREIGN KEY (id_reservation_request) REFERENCES reservation_requests(id_reservation_request) ON DELETE RESTRICT;
 
 --staff
 

@@ -412,6 +412,12 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     WHERE s.id_space = p_id_space;
 $$;
 
+CREATE FUNCTION reservation_space(p_id_reservation bigint) RETURNS bigint
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT coalesce((SELECT id_space FROM single_reservations WHERE id_reservation = p_id_reservation),
+                    (SELECT id_space FROM periodic_reservations WHERE id_reservation = p_id_reservation));
+$$;
+
 CREATE FUNCTION space_building(p_id_space bigint) RETURNS bigint
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     SELECT f.id_building FROM spaces s
@@ -514,12 +520,13 @@ BEGIN
             format('%s is not a known time zone a whole number of hours from UTC', NEW.time_zone));
     END IF;
     IF TG_OP = 'UPDATE' AND NEW.time_zone <> OLD.time_zone AND EXISTS (
-        SELECT 1 FROM reservations r
-        LEFT JOIN single_reservations s ON s.id_reservation = r.id_reservation
-        LEFT JOIN periodic_reservations p ON p.id_reservation = r.id_reservation
-        WHERE space_building(r.id_space) = NEW.id_building
-          AND ((s.status IN ('confirmed', 'unpaid') AND s.ends_at > now())
-            OR (p.status <> 'ended' AND (p.ends_on IS NULL OR p.ends_on >= current_date)))) THEN
+        SELECT 1 FROM single_reservations s
+        WHERE space_building(s.id_space) = NEW.id_building
+          AND s.status IN ('confirmed', 'unpaid') AND s.ends_at > now()
+        UNION ALL
+        SELECT 1 FROM periodic_reservations p
+        WHERE space_building(p.id_space) = NEW.id_building
+          AND p.status <> 'ended' AND (p.ends_on IS NULL OR p.ends_on >= current_date)) THEN
         PERFORM raise_rule('time_zone_frozen',
             format('building %s has active or future reservations', NEW.id_building));
     END IF;
@@ -669,7 +676,7 @@ BEGIN
         JOIN periodic_reservations p ON p.id_periodic_reservation = NEW.id_periodic_reservation
         JOIN reservations rp ON rp.id_reservation = p.id_reservation
         WHERE rs.id_reservation = NEW.id_reservation
-          AND rs.id_client = rp.id_client AND rs.id_space = rp.id_space) THEN
+          AND rs.id_client = rp.id_client AND NEW.id_space = p.id_space) THEN
         PERFORM raise_rule('repeat_match', 'a repeat has the client and space of its periodic reservation');
     END IF;
     RETURN NEW;
@@ -677,6 +684,25 @@ END $$;
 
 CREATE TRIGGER trg_repeat_match BEFORE INSERT ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_repeat_match();
+
+CREATE FUNCTION trg_request_space() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND NEW.id_space <> OLD.id_space THEN
+        PERFORM raise_rule('space_kept', 'the space of a reservation never changes');
+    END IF;
+    IF EXISTS (SELECT 1 FROM reservations r JOIN reservation_requests rr
+                   ON rr.id_reservation_request = r.id_reservation_request
+               WHERE r.id_reservation = NEW.id_reservation AND rr.id_space <> NEW.id_space) THEN
+        PERFORM raise_rule('request_space', 'a booking from a reservation request uses the requested space');
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_request_space BEFORE INSERT OR UPDATE OF id_space ON single_reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_request_space();
+CREATE TRIGGER trg_request_space BEFORE INSERT OR UPDATE OF id_space ON periodic_reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_request_space();
 
 -- 9 grant source
 
@@ -701,7 +727,7 @@ BEGIN
     IF NEW.id_access_request IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM access_requests a JOIN requests q ON q.id_request = a.id_request
         WHERE a.id_access_request = NEW.id_access_request AND q.status = 'granted'
-          AND q.id_receiver_company = v_company AND a.id_space = v_res.id_space
+          AND q.id_receiver_company = v_company AND a.id_space = reservation_space(NEW.id_reservation)
           AND a.starts_at = NEW.starts_at AND a.ends_at = NEW.ends_at
           AND a.id_user_account IS NOT DISTINCT FROM NEW.id_receiver_user_account
           AND a.id_user_group IS NOT DISTINCT FROM NEW.id_user_group) THEN
@@ -756,14 +782,14 @@ BEGIN
                AND tstzrange(o.starts_at, o.ends_at) && tstzrange(p_starts_at, p_ends_at)) THEN
         PERFORM raise_rule('booking_not_out_of_order', format('space %s is out of order then', p_id_space));
     END IF;
-    IF EXISTS (SELECT 1 FROM single_reservations s JOIN reservations r ON r.id_reservation = s.id_reservation
-               WHERE r.id_space = p_id_space AND s.status IN ('confirmed', 'unpaid')
+    IF EXISTS (SELECT 1 FROM single_reservations s
+               WHERE s.id_space = p_id_space AND s.status IN ('confirmed', 'unpaid')
                  AND s.id_single_reservation IS DISTINCT FROM p_id_single
                  AND tstzrange(s.starts_at, s.ends_at) && tstzrange(p_starts_at, p_ends_at)) THEN
         PERFORM raise_rule('no_booking_overlap', format('space %s is already booked then', p_id_space));
     END IF;
-    IF EXISTS (SELECT 1 FROM periodic_reservations p JOIN reservations r ON r.id_reservation = p.id_reservation
-               WHERE r.id_space = p_id_space AND p.status <> 'ended'
+    IF EXISTS (SELECT 1 FROM periodic_reservations p
+               WHERE p.id_space = p_id_space AND p.status <> 'ended'
                  AND p.id_periodic_reservation IS DISTINCT FROM p_id_periodic
                  AND p.weekday = extract(isodow FROM v_day)
                  AND p.starts_on <= v_day AND (p.ends_on IS NULL OR p.ends_on >= v_day)
@@ -781,8 +807,7 @@ CREATE FUNCTION trg_booking_check_single() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
     IF NEW.status IN ('confirmed', 'unpaid') THEN
-        PERFORM check_single_booking((SELECT id_space FROM reservations WHERE id_reservation = NEW.id_reservation),
-            NEW.starts_at, NEW.ends_at,
+        PERFORM check_single_booking(NEW.id_space, NEW.starts_at, NEW.ends_at,
             CASE WHEN TG_OP = 'UPDATE' THEN NEW.id_single_reservation END, NEW.id_periodic_reservation);
     END IF;
     RETURN NEW;
@@ -791,7 +816,7 @@ END $$;
 CREATE FUNCTION trg_booking_check_periodic() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
-    v_space bigint := (SELECT id_space FROM reservations WHERE id_reservation = NEW.id_reservation);
+    v_space bigint := NEW.id_space;
     v_hours opening_hours%ROWTYPE;
 BEGIN
     IF NEW.status = 'ended' THEN
@@ -805,8 +830,8 @@ BEGIN
         PERFORM raise_rule('booking_within_hours',
             format('space %s is not open then on weekday %s', v_space, NEW.weekday));
     END IF;
-    IF EXISTS (SELECT 1 FROM periodic_reservations p JOIN reservations r ON r.id_reservation = p.id_reservation
-               WHERE r.id_space = v_space AND p.status <> 'ended'
+    IF EXISTS (SELECT 1 FROM periodic_reservations p
+               WHERE p.id_space = v_space AND p.status <> 'ended'
                  AND p.id_periodic_reservation IS DISTINCT FROM
                      CASE WHEN TG_OP = 'UPDATE' THEN NEW.id_periodic_reservation END
                  AND p.weekday = NEW.weekday
@@ -849,18 +874,16 @@ BEGIN
         PERFORM 1 FROM spaces WHERE id_space = NEW.id_space FOR UPDATE;
         UPDATE single_reservations s SET status = 'cancelled', cancelled_at = now(),
                cancel_reason = 'space out of order'
-        FROM reservations r
-        WHERE r.id_reservation = s.id_reservation AND r.id_space = NEW.id_space
+        WHERE s.id_space = NEW.id_space
           AND s.status IN ('confirmed', 'unpaid')
           AND tstzrange(s.starts_at, s.ends_at) && tstzrange(NEW.starts_at, NEW.ends_at);
     ELSE
         PERFORM 1 FROM spaces WHERE space_building(id_space) = NEW.id_building ORDER BY id_space FOR UPDATE;
         UPDATE single_reservations s SET status = 'cancelled', cancelled_at = now(),
                cancel_reason = 'building closed'
-        FROM reservations r
-        WHERE r.id_reservation = s.id_reservation AND space_building(r.id_space) = NEW.id_building
+        WHERE space_building(s.id_space) = NEW.id_building
           AND s.status IN ('confirmed', 'unpaid')
-          AND (s.starts_at AT TIME ZONE space_time_zone(r.id_space))::date = NEW.closed_on;
+          AND (s.starts_at AT TIME ZONE space_time_zone(s.id_space))::date = NEW.closed_on;
     END IF;
     RETURN NULL;
 END $$;
@@ -1303,10 +1326,8 @@ BEGIN
     END IF;
     UPDATE periodic_reservations p
     SET status = 'ended',
-        ends_on = greatest((now() AT TIME ZONE space_time_zone(r.id_space))::date, p.starts_on)
-    FROM reservations r
-    WHERE r.id_reservation = p.id_reservation
-      AND p.id_periodic_reservation = NEW.id_periodic_reservation AND p.status = 'payment_overdue';
+        ends_on = greatest((now() AT TIME ZONE space_time_zone(p.id_space))::date, p.starts_on)
+    WHERE p.id_periodic_reservation = NEW.id_periodic_reservation AND p.status = 'payment_overdue';
     IF FOUND THEN
         UPDATE single_reservations SET status = 'expired'
         WHERE id_periodic_reservation = NEW.id_periodic_reservation AND status = 'unpaid';
