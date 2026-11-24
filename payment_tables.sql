@@ -45,6 +45,7 @@ CREATE TABLE subscriptions(
     id_currency character(3) not null,
     starts_at timestamptz not null default now(),
     ends_at timestamptz,
+    period_length interval not null,
     end_reason subscription_end_reason,
     PRIMARY KEY (id_subscription),
     CONSTRAINT chk_subscription_order CHECK (ends_at >= starts_at),
