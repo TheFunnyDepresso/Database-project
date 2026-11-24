@@ -139,7 +139,7 @@ CREATE TABLE group_memberships(
     PRIMARY KEY (id_group_membership),
     CONSTRAINT chk_group_membership_order CHECK (ends_on >= starts_on),
     CONSTRAINT excl_group_membership_period EXCLUDE USING gist (id_user_group WITH =,
-        id_user_account WITH =, daterange(starts_on, ends_on, '[]') WITH &&),
+        id_user_account WITH =, daterange(starts_on, ends_on, '[)') WITH &&),
     FOREIGN KEY (id_user_group) REFERENCES user_groups(id_user_group) ON DELETE RESTRICT,
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
 );
