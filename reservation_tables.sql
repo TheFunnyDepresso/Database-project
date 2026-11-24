@@ -5,7 +5,8 @@ CREATE TYPE single_reservation_status AS ENUM (
     'unpaid',
     'cancelled',
     'completed',
-    'no_show'
+    'no_show',
+    'expired'
 );
 
 CREATE TYPE periodic_reservation_status AS ENUM (
@@ -54,6 +55,7 @@ CREATE TABLE periodic_reservations (
     id_periodic_reservation bigint generated always as identity,
     id_reservation bigint not null unique,
     status periodic_reservation_status not null default 'active',
+    status_changed_at timestamptz not null default now(),
     start_time time not null check (start_time = date_trunc('hour', start_time)),
     end_time time not null check (end_time = date_trunc('hour', end_time)),
     starts_on date not null,

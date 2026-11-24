@@ -593,7 +593,7 @@ BEGIN
             v_moves := '{pending>paid,pending>failed}';
         WHEN 'single_reservations' THEN
             v_start := '{confirmed,unpaid}';
-            v_moves := '{confirmed>cancelled,confirmed>completed,confirmed>no_show,unpaid>confirmed,unpaid>cancelled}';
+            v_moves := '{confirmed>cancelled,confirmed>completed,confirmed>no_show,unpaid>confirmed,unpaid>cancelled,unpaid>expired}';
         WHEN 'periodic_reservations' THEN
             v_start := '{active}';
             v_moves := '{active>payment_overdue,active>ended,payment_overdue>active,payment_overdue>ended}';
@@ -767,7 +767,11 @@ BEGIN
                  AND p.id_periodic_reservation IS DISTINCT FROM p_id_periodic
                  AND p.weekday = extract(isodow FROM v_day)
                  AND p.starts_on <= v_day AND (p.ends_on IS NULL OR p.ends_on >= v_day)
-                 AND p.start_time < v_to AND p.end_time > v_from) THEN
+                 AND p.start_time < v_to AND p.end_time > v_from
+                 AND NOT EXISTS (SELECT 1 FROM single_reservations c
+                                 WHERE c.id_periodic_reservation = p.id_periodic_reservation
+                                   AND c.status IN ('cancelled', 'expired')
+                                   AND c.starts_at < p_ends_at AND c.ends_at > p_starts_at)) THEN
         PERFORM raise_rule('no_booking_overlap',
             format('space %s is held by a periodic reservation then', p_id_space));
     END IF;
@@ -1139,6 +1143,8 @@ CREATE TRIGGER trg_retired_currency BEFORE INSERT ON token_purchases
     FOR EACH ROW EXECUTE FUNCTION trg_retired_currency();
 CREATE TRIGGER trg_retired_currency BEFORE INSERT ON subscriptions
     FOR EACH ROW EXECUTE FUNCTION trg_retired_currency();
+CREATE TRIGGER trg_retired_currency BEFORE INSERT ON staff_payments
+    FOR EACH ROW EXECUTE FUNCTION trg_retired_currency();
 
 -- 22 invoices
 
@@ -1166,6 +1172,47 @@ END $$;
 
 CREATE TRIGGER trg_invoice_payments BEFORE INSERT OR UPDATE ON invoice_items
     FOR EACH ROW EXECUTE FUNCTION trg_invoice_payments();
+
+CREATE FUNCTION trg_invoice_frozen() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.issued_at <> now() THEN
+            PERFORM raise_rule('invoice_issued_now',
+                format('an invoice is issued now, not at %s', NEW.issued_at));
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF OLD.issued_at <> now() THEN
+        PERFORM raise_rule('invoice_frozen', format('invoice %s is already issued', OLD.id_invoice));
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION trg_invoice_items_frozen() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF TG_OP IN ('UPDATE', 'DELETE')
+       AND (SELECT issued_at FROM invoices WHERE id_invoice = OLD.id_invoice) <> now() THEN
+        PERFORM raise_rule('invoice_frozen', format('invoice %s is already issued', OLD.id_invoice));
+    END IF;
+    IF TG_OP IN ('INSERT', 'UPDATE')
+       AND (SELECT issued_at FROM invoices WHERE id_invoice = NEW.id_invoice) <> now() THEN
+        PERFORM raise_rule('invoice_frozen', format('invoice %s is already issued', NEW.id_invoice));
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_invoice_frozen BEFORE INSERT OR UPDATE OR DELETE ON invoices
+    FOR EACH ROW EXECUTE FUNCTION trg_invoice_frozen();
+CREATE TRIGGER trg_invoice_items_frozen BEFORE INSERT OR UPDATE OR DELETE ON invoice_items
+    FOR EACH ROW EXECUTE FUNCTION trg_invoice_items_frozen();
 
 -- 23 and 24 rows that are kept
 
@@ -1211,6 +1258,64 @@ END $$;
 
 CREATE TRIGGER trg_overdue_cleared AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_overdue_cleared();
+
+-- 27 status change time
+
+CREATE FUNCTION trg_status_changed_at() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.status IS DISTINCT FROM OLD.status THEN
+        NEW.status_changed_at := now();
+    ELSE
+        NEW.status_changed_at := OLD.status_changed_at;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_status_changed_at BEFORE INSERT OR UPDATE ON periodic_reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_status_changed_at();
+
+-- 28 unpaid repeats expire after the grace period
+
+CREATE FUNCTION trg_repeat_expiry() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF NEW.status = 'expired' AND OLD.status IS DISTINCT FROM 'expired' AND NOT EXISTS (
+        SELECT 1 FROM periodic_reservations
+        WHERE id_periodic_reservation = NEW.id_periodic_reservation
+          AND (status = 'ended'
+               OR (status = 'payment_overdue' AND status_changed_at <= now() - interval '14 days'))) THEN
+        PERFORM raise_rule('repeat_expiry',
+            format('single %s can expire only after its periodic reservation is 14 days overdue',
+                   NEW.id_single_reservation));
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_repeat_expiry BEFORE UPDATE OF status ON single_reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_repeat_expiry();
+
+CREATE FUNCTION trg_expiry_ends_periodic() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF NOT (OLD.status = 'unpaid' AND NEW.status = 'expired') THEN
+        RETURN NULL;
+    END IF;
+    UPDATE periodic_reservations p
+    SET status = 'ended',
+        ends_on = greatest((now() AT TIME ZONE space_time_zone(r.id_space))::date, p.starts_on)
+    FROM reservations r
+    WHERE r.id_reservation = p.id_reservation
+      AND p.id_periodic_reservation = NEW.id_periodic_reservation AND p.status = 'payment_overdue';
+    IF FOUND THEN
+        UPDATE single_reservations SET status = 'expired'
+        WHERE id_periodic_reservation = NEW.id_periodic_reservation AND status = 'unpaid';
+    END IF;
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER trg_expiry_ends_periodic AFTER UPDATE OF status ON single_reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_expiry_ends_periodic();
 
 -- 26 change history
 

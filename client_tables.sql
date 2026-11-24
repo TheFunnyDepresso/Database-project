@@ -59,6 +59,8 @@ CREATE TABLE companies (
     id_client bigint not null unique,
     name varchar(150) not null unique check (btrim(name) <> ''),
     billing_data text not null check (btrim(billing_data) <> ''),
+    email varchar(254) not null check (btrim(email) ~ '^[^[:space:]@]+@[^[:space:]@]+$'),
+    phone_number varchar(20) check (phone_number ~ '^\+?[0-9][0-9 ]*$'),
     status company_status not null default 'active',
     PRIMARY KEY (id_company),
     FOREIGN KEY (id_client) REFERENCES clients(id_client) ON DELETE RESTRICT
@@ -154,18 +156,6 @@ CREATE TABLE change_history_entries(
     old_value text,
     new_value text,
     PRIMARY KEY (id_change_history_entry),
-    FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
-);
-
-CREATE TABLE block_notices(
-    id_block_notice bigint generated always as identity,
-    id_user_account bigint not null,
-    id_staff_member bigint not null,
-    reason varchar(255) not null check (btrim(reason) <> ''),
-    sent_on date not null,
-    block_date date not null,
-    PRIMARY KEY (id_block_notice),
-    CONSTRAINT chk_block_notice_order CHECK (sent_on <= block_date),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
 );
 

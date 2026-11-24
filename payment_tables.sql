@@ -23,7 +23,7 @@ CREATE TABLE invoices(
     id_invoice bigint generated always as identity not null unique,
     id_client bigint not null,
     invoice_number character varying(30) not null unique check (btrim(invoice_number) <> ''),
-    issued_on date not null,
+    issued_at timestamptz not null default now(),
     billing_data_copy text not null check (btrim(billing_data_copy) <> ''),
     PRIMARY KEY (id_invoice)
 );
@@ -159,5 +159,10 @@ CREATE TABLE token_prices(
     UNIQUE (id_currency, valid_from),
     FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
 );
+
+CREATE UNIQUE INDEX uq_payment_pending_token_purchase ON payments (id_token_purchase) WHERE status = 'pending';
+CREATE UNIQUE INDEX uq_payment_pending_period ON payments (id_subscription, period_starts_at) WHERE status = 'pending';
+CREATE UNIQUE INDEX uq_payment_paid_token_purchase ON payments (id_token_purchase) WHERE status = 'paid';
+CREATE UNIQUE INDEX uq_payment_paid_period ON payments (id_subscription, period_starts_at) WHERE status = 'paid';
 
 COMMIT;

@@ -23,7 +23,6 @@ ALTER TABLE out_of_order_periods ADD FOREIGN KEY (id_staff_member) REFERENCES st
 --client
 
 ALTER TABLE change_history_entries ADD FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT;
-ALTER TABLE block_notices ADD FOREIGN KEY (id_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT;
 ALTER TABLE membership_roles ADD FOREIGN KEY (id_made_by_staff_member) REFERENCES staff_members(id_staff_member) ON DELETE RESTRICT;
 
 --payment
@@ -51,5 +50,7 @@ ALTER TABLE reservations ADD FOREIGN KEY (id_reservation_request, id_space) REFE
 --staff
 
 ALTER TABLE block_records ADD FOREIGN KEY (id_client) REFERENCES clients(id_client) ON DELETE RESTRICT;
+
+ALTER TABLE staff_payments ADD FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT;
 
 COMMIT;
