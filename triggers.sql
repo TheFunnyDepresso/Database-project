@@ -828,13 +828,14 @@ CREATE TRIGGER trg_payment_matches_item BEFORE INSERT ON payments
 CREATE TRIGGER trg_payment_update BEFORE UPDATE OR DELETE ON payments
     FOR EACH ROW EXECUTE FUNCTION trg_payment_update();
 
--- 20 and 21 prices and retired currencies
+-- 20 and 21 dated values (prices, token costs, allowances, opening hours) and retired currencies
 
-CREATE FUNCTION trg_prices_frozen() RETURNS trigger
+CREATE FUNCTION trg_dated_values_frozen() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
     IF OLD.valid_from <= current_date OR (TG_OP = 'UPDATE' AND NEW.valid_from <= current_date) THEN
-        PERFORM raise_rule('prices_frozen', 'a price can change only before it becomes valid');
+        PERFORM raise_rule('dated_values_frozen',
+            format('a row of %s can change only before it becomes valid; add a new one instead', TG_TABLE_NAME));
     END IF;
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END $$;
@@ -848,10 +849,16 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE TRIGGER trg_prices_frozen BEFORE UPDATE OR DELETE ON tier_prices
-    FOR EACH ROW EXECUTE FUNCTION trg_prices_frozen();
-CREATE TRIGGER trg_prices_frozen BEFORE UPDATE OR DELETE ON token_prices
-    FOR EACH ROW EXECUTE FUNCTION trg_prices_frozen();
+CREATE TRIGGER trg_dated_values_frozen BEFORE UPDATE OR DELETE ON tier_prices
+    FOR EACH ROW EXECUTE FUNCTION trg_dated_values_frozen();
+CREATE TRIGGER trg_dated_values_frozen BEFORE UPDATE OR DELETE ON token_prices
+    FOR EACH ROW EXECUTE FUNCTION trg_dated_values_frozen();
+CREATE TRIGGER trg_dated_values_frozen BEFORE UPDATE OR DELETE ON space_token_costs
+    FOR EACH ROW EXECUTE FUNCTION trg_dated_values_frozen();
+CREATE TRIGGER trg_dated_values_frozen BEFORE UPDATE OR DELETE ON tier_allowances
+    FOR EACH ROW EXECUTE FUNCTION trg_dated_values_frozen();
+CREATE TRIGGER trg_dated_values_frozen BEFORE UPDATE OR DELETE ON opening_hours
+    FOR EACH ROW EXECUTE FUNCTION trg_dated_values_frozen();
 CREATE TRIGGER trg_retired_currency BEFORE INSERT ON tier_prices
     FOR EACH ROW EXECUTE FUNCTION trg_retired_currency();
 CREATE TRIGGER trg_retired_currency BEFORE INSERT ON token_prices
