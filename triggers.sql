@@ -418,6 +418,21 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
                     (SELECT id_space FROM periodic_reservations WHERE id_reservation = p_id_reservation));
 $$;
 
+CREATE FUNCTION space_retired_on(p_id_space bigint) RETURNS date
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT least(s.retired_on, r.retired_on, f.retired_on, b.retired_on)
+    FROM spaces s JOIN rooms r ON r.id_room = s.id_room JOIN floors f ON f.id_floor = r.id_floor
+    JOIN buildings b ON b.id_building = f.id_building
+    WHERE s.id_space = p_id_space;
+$$;
+
+CREATE FUNCTION space_token_cost(p_id_space bigint, p_on date) RETURNS integer
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT tokens_per_minute FROM space_token_costs
+    WHERE id_space = p_id_space AND valid_from <= p_on
+    ORDER BY valid_from DESC LIMIT 1;
+$$;
+
 CREATE FUNCTION space_building(p_id_space bigint) RETURNS bigint
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     SELECT f.id_building FROM spaces s
@@ -671,7 +686,17 @@ CREATE TRIGGER trg_booking_path BEFORE INSERT ON reservations
 CREATE FUNCTION trg_repeat_match() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
-    IF NEW.id_periodic_reservation IS NOT NULL AND NOT EXISTS (
+    IF NEW.id_periodic_reservation IS NULL THEN
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE' THEN
+        IF (NEW.starts_at, NEW.ends_at, NEW.id_periodic_reservation)
+           IS DISTINCT FROM (OLD.starts_at, OLD.ends_at, OLD.id_periodic_reservation) THEN
+            PERFORM raise_rule('repeat_match', 'a repeat keeps its periodic reservation and its time');
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF NOT EXISTS (
         SELECT 1 FROM reservations rs
         JOIN periodic_reservations p ON p.id_periodic_reservation = NEW.id_periodic_reservation
         JOIN reservations rp ON rp.id_reservation = p.id_reservation
@@ -679,10 +704,24 @@ BEGIN
           AND rs.id_client = rp.id_client AND NEW.id_space = p.id_space) THEN
         PERFORM raise_rule('repeat_match', 'a repeat has the client and space of its periodic reservation');
     END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM periodic_reservations p
+        CROSS JOIN LATERAL (SELECT (NEW.starts_at AT TIME ZONE space_time_zone(p.id_space)) AS ls,
+                                   (NEW.ends_at AT TIME ZONE space_time_zone(p.id_space)) AS le) t
+        WHERE p.id_periodic_reservation = NEW.id_periodic_reservation
+          AND extract(isodow FROM t.ls) = p.weekday
+          AND t.ls::time = p.start_time AND t.le::time = p.end_time AND t.le::date = t.ls::date
+          AND t.ls::date >= p.starts_on AND (p.ends_on IS NULL OR t.ls::date <= p.ends_on)) THEN
+        PERFORM raise_rule('repeat_match', 'a repeat falls on a weekday, time and date of its periodic reservation');
+    END IF;
+    IF EXISTS (SELECT 1 FROM periodic_reservations
+               WHERE id_periodic_reservation = NEW.id_periodic_reservation AND status = 'ended') THEN
+        PERFORM raise_rule('repeat_match', 'an ended periodic reservation creates no repeats');
+    END IF;
     RETURN NEW;
 END $$;
 
-CREATE TRIGGER trg_repeat_match BEFORE INSERT ON single_reservations
+CREATE TRIGGER trg_repeat_match BEFORE INSERT OR UPDATE OF starts_at, ends_at, id_periodic_reservation ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_repeat_match();
 
 CREATE FUNCTION trg_request_space() RETURNS trigger
@@ -763,6 +802,12 @@ DECLARE
     v_hours opening_hours%ROWTYPE;
 BEGIN
     PERFORM 1 FROM spaces WHERE id_space = p_id_space FOR UPDATE;
+    IF p_starts_at < now() THEN
+        PERFORM raise_rule('booking_in_future', 'a booking starts in the future');
+    END IF;
+    IF space_retired_on(p_id_space) <= v_day THEN
+        PERFORM raise_rule('space_not_retired', format('space %s is retired by %s', p_id_space, v_day));
+    END IF;
     IF ((p_ends_at - interval '1 second') AT TIME ZONE v_tz)::date <> v_day THEN
         PERFORM raise_rule('booking_within_hours', 'a booking can''t cross midnight');
     END IF;
@@ -823,6 +868,9 @@ BEGIN
         RETURN NEW;
     END IF;
     PERFORM 1 FROM spaces WHERE id_space = v_space FOR UPDATE;
+    IF space_retired_on(v_space) <= NEW.starts_on THEN
+        PERFORM raise_rule('space_not_retired', format('space %s is retired by %s', v_space, NEW.starts_on));
+    END IF;
     SELECT * INTO v_hours FROM opening_hours
     WHERE id_building = space_building(v_space) AND weekday = NEW.weekday AND valid_from <= NEW.starts_on
     ORDER BY valid_from DESC LIMIT 1;
@@ -895,34 +943,57 @@ CREATE TRIGGER trg_space_unavailable AFTER INSERT OR UPDATE ON closed_days
 
 -- 12 and 13 allowance and returns
 
-CREATE FUNCTION booking_period(p_id_single bigint) RETURNS bigint
+CREATE FUNCTION period_at(p_id_client bigint, p_at timestamptz) RETURNS bigint
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     SELECT p.id_subscription_period
-    FROM single_reservations s
-    JOIN reservations r ON r.id_reservation = s.id_reservation
-    JOIN subscriptions sub ON sub.id_client = r.id_client
+    FROM subscriptions sub
     JOIN subscription_periods p ON p.id_subscription = sub.id_subscription
-    WHERE s.id_single_reservation = p_id_single
-      AND sub.starts_at <= s.starts_at AND (sub.ends_at IS NULL OR sub.ends_at > s.starts_at)
-      AND p.starts_at <= s.starts_at AND s.starts_at < p.starts_at + interval '720 hours';
+    WHERE sub.id_client = p_id_client
+      AND sub.starts_at <= p_at AND (sub.ends_at IS NULL OR sub.ends_at > p_at)
+      AND p.starts_at <= p_at AND p_at < p.starts_at + interval '720 hours';
 $$;
 
-CREATE FUNCTION trg_allowance() RETURNS trigger
+CREATE FUNCTION booking_period(p_id_single bigint) RETURNS bigint
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT period_at(r.id_client, s.starts_at)
+    FROM single_reservations s JOIN reservations r ON r.id_reservation = s.id_reservation
+    WHERE s.id_single_reservation = p_id_single;
+$$;
+
+CREATE FUNCTION take_allowance(p_id_client bigint, p_at timestamptz, p_amount integer, p_id_single bigint)
+RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
     v_period bigint;
 BEGIN
-    IF NEW.allowance_part = 0 OR NEW.status = 'unpaid'
-       OR (TG_OP = 'UPDATE' AND NOT (OLD.status = 'unpaid' AND NEW.status = 'confirmed')) THEN
-        RETURN NULL;
+    IF p_amount = 0 THEN
+        RETURN;
     END IF;
-    v_period := booking_period(NEW.id_single_reservation);
+    v_period := period_at(p_id_client, p_at);
     IF v_period IS NULL THEN
         PERFORM raise_rule('allowance_from_period',
-            format('single %s uses allowance but no paid period contains its start', NEW.id_single_reservation));
+            format('single %s uses allowance but no paid period contains its start', p_id_single));
     END IF;
-    UPDATE subscription_periods SET allowance_left = allowance_left - NEW.allowance_part
+    UPDATE subscription_periods SET allowance_left = allowance_left - p_amount
     WHERE id_subscription_period = v_period;
+END $$;
+
+CREATE FUNCTION trg_allowance() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_client bigint := (SELECT id_client FROM reservations WHERE id_reservation = NEW.id_reservation);
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status = 'confirmed' THEN
+            PERFORM take_allowance(v_client, NEW.starts_at, NEW.allowance_part, NEW.id_single_reservation);
+        END IF;
+    ELSIF OLD.status = 'unpaid' AND NEW.status = 'confirmed' THEN
+        PERFORM take_allowance(v_client, NEW.starts_at, NEW.allowance_part, NEW.id_single_reservation);
+    ELSIF OLD.status = 'confirmed' AND NEW.status = 'confirmed'
+          AND (NEW.starts_at, NEW.allowance_part) IS DISTINCT FROM (OLD.starts_at, OLD.allowance_part) THEN
+        PERFORM take_allowance(v_client, OLD.starts_at, -OLD.allowance_part, NEW.id_single_reservation);
+        PERFORM take_allowance(v_client, NEW.starts_at, NEW.allowance_part, NEW.id_single_reservation);
+    END IF;
     RETURN NULL;
 END $$;
 
@@ -947,7 +1018,7 @@ BEGIN
     RETURN NULL;
 END $$;
 
-CREATE TRIGGER trg_allowance AFTER INSERT OR UPDATE OF status ON single_reservations
+CREATE TRIGGER trg_allowance AFTER INSERT OR UPDATE OF status, starts_at, allowance_part ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_allowance();
 CREATE TRIGGER trg_cancel_return AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_cancel_return();
@@ -1410,5 +1481,174 @@ CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON tier_prices
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_tier_price');
 CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON token_prices
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_token_price');
+
+-- 29 rules from the 2026-11-24 review
+
+CREATE FUNCTION trg_single_cost() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_rate integer;
+BEGIN
+    IF TG_OP = 'UPDATE' AND (NEW.starts_at, NEW.ends_at) IS NOT DISTINCT FROM (OLD.starts_at, OLD.ends_at) THEN
+        IF (NEW.token_cost, NEW.allowance_part, NEW.bought_part)
+           IS DISTINCT FROM (OLD.token_cost, OLD.allowance_part, OLD.bought_part) THEN
+            PERFORM raise_rule('single_cost_kept', 'the cost of a single changes only with its time');
+        END IF;
+        RETURN NEW;
+    END IF;
+    v_rate := space_token_cost(NEW.id_space, current_date);
+    IF v_rate IS NULL THEN
+        PERFORM raise_rule('single_cost', format('space %s has no token cost', NEW.id_space));
+    END IF;
+    IF NEW.token_cost <> v_rate * extract(epoch FROM NEW.ends_at - NEW.starts_at)::integer / 60 THEN
+        PERFORM raise_rule('single_cost', format('a single costs %s tokens per minute of space %s',
+            v_rate, NEW.id_space));
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_single_cost BEFORE INSERT OR UPDATE OF starts_at, ends_at, token_cost, allowance_part,
+    bought_part ON single_reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_single_cost();
+
+CREATE FUNCTION check_single_tokens(p_id_single bigint) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_single single_reservations%ROWTYPE;
+    v_spent integer;
+BEGIN
+    SELECT * INTO v_single FROM single_reservations WHERE id_single_reservation = p_id_single;
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+    SELECT -coalesce(sum(token_change), 0) INTO v_spent FROM token_balance_entries
+    WHERE id_single_reservation = p_id_single;
+    IF v_single.status IN ('confirmed', 'completed', 'no_show') AND v_spent <> v_single.bought_part THEN
+        PERFORM raise_rule('single_tokens_paid', format('single %s has spent %s of its %s bought tokens',
+            p_id_single, v_spent, v_single.bought_part));
+    ELSIF v_single.status IN ('unpaid', 'cancelled', 'expired') AND v_spent <> 0 THEN
+        PERFORM raise_rule('single_tokens_paid', format('single %s keeps %s tokens it should have returned',
+            p_id_single, v_spent));
+    END IF;
+END $$;
+
+CREATE FUNCTION trg_single_tokens_paid() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'single_reservations' THEN
+        PERFORM check_single_tokens(NEW.id_single_reservation);
+    ELSIF NEW.id_single_reservation IS NOT NULL THEN
+        PERFORM check_single_tokens(NEW.id_single_reservation);
+    END IF;
+    RETURN NULL;
+END $$;
+
+CREATE CONSTRAINT TRIGGER single_tokens_paid AFTER INSERT OR UPDATE OF status, bought_part ON single_reservations
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_single_tokens_paid();
+CREATE CONSTRAINT TRIGGER single_tokens_paid AFTER INSERT ON token_balance_entries
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_single_tokens_paid();
+
+CREATE FUNCTION trg_single_finished() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF NEW.status IN ('completed', 'no_show') AND NEW.status IS DISTINCT FROM OLD.status
+       AND NEW.ends_at > now() THEN
+        PERFORM raise_rule('single_finished', format('single %s ends at %s, so it isn''t finished yet',
+            NEW.id_single_reservation, NEW.ends_at));
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_single_finished BEFORE UPDATE OF status ON single_reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_single_finished();
+
+CREATE FUNCTION trg_subscription_kept() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND (NEW.starts_at, NEW.id_client, NEW.id_tier, NEW.id_currency)
+       IS DISTINCT FROM (OLD.starts_at, OLD.id_client, OLD.id_tier, OLD.id_currency) THEN
+        PERFORM raise_rule('subscription_kept',
+            'only the end, its reason and the payment method of a subscription change');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM payment_methods
+                   WHERE id_payment_method = NEW.id_payment_method AND id_client = NEW.id_client) THEN
+        PERFORM raise_rule('own_payment_method', 'a subscription is paid with a payment method of its own client');
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_subscription_kept BEFORE INSERT OR UPDATE ON subscriptions
+    FOR EACH ROW EXECUTE FUNCTION trg_subscription_kept();
+
+CREATE FUNCTION trg_access_token_lifetime() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.expires_at <> NEW.issued_at + interval '20 minutes' THEN
+            PERFORM raise_rule('access_token_lifetime', 'an access token is valid for 20 minutes after it is issued');
+        END IF;
+    ELSIF (NEW.id_staff_member, NEW.id_user_account, NEW.token_hash, NEW.issued_at, NEW.expires_at)
+          IS DISTINCT FROM (OLD.id_staff_member, OLD.id_user_account, OLD.token_hash, OLD.issued_at, OLD.expires_at)
+          OR (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at) THEN
+        PERFORM raise_rule('access_token_lifetime', 'an access token only gets revoked, once');
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_access_token_lifetime BEFORE INSERT OR UPDATE ON access_tokens
+    FOR EACH ROW EXECUTE FUNCTION trg_access_token_lifetime();
+
+CREATE FUNCTION trg_code_lifetime() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_lifetime interval;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        v_lifetime := CASE NEW.purpose WHEN 'email_verification' THEN interval '24 hours'
+                                       ELSE interval '30 minutes' END;
+        IF NEW.expires_at <> NEW.sent_at + v_lifetime THEN
+            PERFORM raise_rule('code_lifetime',
+                'a verification code lasts 24 hours and a password reset code 30 minutes');
+        END IF;
+    ELSIF (NEW.id_user_account, NEW.purpose, NEW.code_hash, NEW.sent_at, NEW.expires_at)
+          IS DISTINCT FROM (OLD.id_user_account, OLD.purpose, OLD.code_hash, OLD.sent_at, OLD.expires_at)
+          OR (OLD.used_at IS NOT NULL AND NEW.used_at IS DISTINCT FROM OLD.used_at) THEN
+        PERFORM raise_rule('code_lifetime', 'a one-time code only gets used, once');
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_code_lifetime BEFORE INSERT OR UPDATE ON one_time_codes
+    FOR EACH ROW EXECUTE FUNCTION trg_code_lifetime();
+
+CREATE FUNCTION trg_group_member_in_company() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM user_groups g JOIN memberships m ON m.id_company = g.id_company
+                   WHERE g.id_user_group = NEW.id_user_group AND m.id_user_account = NEW.id_user_account
+                     AND m.joined_on <= NEW.starts_on AND (m.removed_on IS NULL OR m.removed_on > NEW.starts_on)) THEN
+        PERFORM raise_rule('group_member_in_company', 'a group member is a current member of the group''s company');
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_group_member_in_company BEFORE INSERT OR UPDATE OF id_user_group, id_user_account, starts_on
+    ON group_memberships
+    FOR EACH ROW EXECUTE FUNCTION trg_group_member_in_company();
+
+CREATE FUNCTION trg_invitation_not_member() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM memberships m JOIN user_accounts u ON u.id_user_account = m.id_user_account
+               WHERE m.id_company = NEW.id_company AND membership_current(m.id_membership, current_date)
+                 AND (lower(btrim(u.email)) = lower(btrim(NEW.invited_email))
+                      OR u.id_user_account = NEW.id_recipient_user_account)) THEN
+        PERFORM raise_rule('invitation_not_member', 'an existing member of the company can''t be invited');
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_invitation_not_member BEFORE INSERT ON invitations
+    FOR EACH ROW EXECUTE FUNCTION trg_invitation_not_member();
 
 COMMIT;
