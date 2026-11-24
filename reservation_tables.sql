@@ -53,7 +53,6 @@ CREATE TABLE single_reservations (
 CREATE TABLE periodic_reservations (
     id_periodic_reservation bigint generated always as identity,
     id_reservation bigint not null unique,
-    id_payment_method bigint,
     status periodic_reservation_status not null default 'active',
     start_time time not null check (start_time = date_trunc('hour', start_time)),
     end_time time not null check (end_time = date_trunc('hour', end_time)),
@@ -63,8 +62,7 @@ CREATE TABLE periodic_reservations (
     PRIMARY KEY (id_periodic_reservation),
     CONSTRAINT chk_periodic_reservation_order CHECK (end_time > start_time AND ends_on >= starts_on),
     CONSTRAINT chk_periodic_reservation_ended CHECK (status <> 'ended' OR ends_on IS NOT NULL),
-    FOREIGN KEY (id_reservation) REFERENCES reservations(id_reservation) ON DELETE RESTRICT,
-    FOREIGN KEY (id_payment_method) REFERENCES payment_methods(id_payment_method) ON DELETE RESTRICT
+    FOREIGN KEY (id_reservation) REFERENCES reservations(id_reservation) ON DELETE RESTRICT
 );
 
 CREATE TABLE reservation_requests (
