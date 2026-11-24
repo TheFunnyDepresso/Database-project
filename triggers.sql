@@ -254,33 +254,34 @@ CREATE FUNCTION check_system_admin() RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
     v_role bigint := system_admin_role();
-    v_day date;
+    v_moment timestamptz;
 BEGIN
     IF v_role IS NULL THEN
         RETURN;
     END IF;
     PERFORM 1 FROM staff_roles WHERE id_staff_role = v_role FOR UPDATE;
-    FOR v_day IN
-        SELECT current_date
-        UNION SELECT a.starts_on FROM staff_role_assignments a
-              WHERE a.id_staff_role = v_role AND a.starts_on > current_date
-        UNION SELECT a.ends_on + 1 FROM staff_role_assignments a
-              WHERE a.id_staff_role = v_role AND a.ends_on >= current_date
-        UNION SELECT s.employed_from FROM staff_members s
+    FOR v_moment IN
+        SELECT now()
+        UNION SELECT a.starts_at FROM staff_role_assignments a
+              WHERE a.id_staff_role = v_role AND a.starts_at > now()
+        UNION SELECT a.ends_at FROM staff_role_assignments a
+              WHERE a.id_staff_role = v_role AND a.ends_at > now()
+        UNION SELECT s.employed_from::timestamptz FROM staff_members s
               JOIN staff_role_assignments a ON a.id_staff_member = s.id_staff_member
-              WHERE a.id_staff_role = v_role AND s.employed_from > current_date
-        UNION SELECT s.employed_until + 1 FROM staff_members s
+              WHERE a.id_staff_role = v_role AND s.employed_from::timestamptz > now()
+        UNION SELECT (s.employed_until + 1)::timestamptz FROM staff_members s
               JOIN staff_role_assignments a ON a.id_staff_member = s.id_staff_member
-              WHERE a.id_staff_role = v_role AND s.employed_until >= current_date
+              WHERE a.id_staff_role = v_role AND (s.employed_until + 1)::timestamptz > now()
     LOOP
         IF NOT EXISTS (
             SELECT 1 FROM staff_role_assignments a
             JOIN staff_members s ON s.id_staff_member = a.id_staff_member
             WHERE a.id_staff_role = v_role
-              AND a.starts_on <= v_day AND (a.ends_on IS NULL OR a.ends_on >= v_day)
-              AND s.employed_from <= v_day AND (s.employed_until IS NULL OR s.employed_until >= v_day)
+              AND a.starts_at <= v_moment AND (a.ends_at IS NULL OR a.ends_at > v_moment)
+              AND s.employed_from::timestamptz <= v_moment
+              AND (s.employed_until IS NULL OR (s.employed_until + 1)::timestamptz > v_moment)
         ) THEN
-            PERFORM raise_rule('one_system_admin', format('no system admin on %s', v_day));
+            PERFORM raise_rule('one_system_admin', format('no system admin at %s', v_moment));
         END IF;
     END LOOP;
 END $$;
@@ -316,7 +317,7 @@ CREATE CONSTRAINT TRIGGER one_system_admin AFTER INSERT OR UPDATE OF name ON sta
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.name = 'system admin')
     EXECUTE FUNCTION trg_system_admin_from_role();
 CREATE CONSTRAINT TRIGGER one_system_admin
-    AFTER UPDATE OF id_staff_role, id_staff_member, starts_on, ends_on OR DELETE ON staff_role_assignments
+    AFTER UPDATE OF id_staff_role, id_staff_member, starts_at, ends_at OR DELETE ON staff_role_assignments
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_system_admin_from_assignment();
 CREATE CONSTRAINT TRIGGER one_system_admin
     AFTER UPDATE OF employed_from, employed_until OR DELETE ON staff_members
@@ -452,14 +453,20 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
                    WHERE p.code = p_code);
 $$;
 
--- 1 subscriptions start today
+-- 1 subscriptions start now
+
+CREATE FUNCTION on_period_grid(p_subscription_start timestamptz, p_at timestamptz) RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public AS $$
+    SELECT p_at >= p_subscription_start
+       AND mod(extract(epoch FROM p_at - p_subscription_start), 2592000) = 0;
+$$;
 
 CREATE FUNCTION trg_subscription_start() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
-    IF NEW.starts_on <> current_date THEN
-        PERFORM raise_rule('subscription_starts_today',
-            format('a subscription should start today, not on %s', NEW.starts_on));
+    IF NEW.starts_at <> now() THEN
+        PERFORM raise_rule('subscription_starts_now',
+            format('a subscription should start now, not at %s', NEW.starts_at));
     END IF;
     RETURN NEW;
 END $$;
@@ -477,18 +484,18 @@ DECLARE
 BEGIN
     SELECT * INTO v_sub FROM subscriptions WHERE id_subscription = NEW.id_subscription;
     SELECT * INTO v_pay FROM payments WHERE id_payment = NEW.id_payment;
-    IF NEW.starts_on < v_sub.starts_on OR (NEW.starts_on - v_sub.starts_on) % 30 <> 0 THEN
+    IF NOT on_period_grid(v_sub.starts_at, NEW.starts_at) THEN
         PERFORM raise_rule('period_on_grid',
-            format('period %s is not on the 30-day grid of subscription %s', NEW.starts_on, NEW.id_subscription));
+            format('period %s is not on the 30-day grid of subscription %s', NEW.starts_at, NEW.id_subscription));
     END IF;
     IF NOT EXISTS (SELECT 1 FROM subscription_periods WHERE id_subscription = NEW.id_subscription)
-       AND NEW.starts_on <> v_sub.starts_on THEN
+       AND NEW.starts_at <> v_sub.starts_at THEN
         PERFORM raise_rule('period_on_grid', 'the first period starts on the subscription start');
     END IF;
     IF v_pay.status <> 'paid' OR v_pay.id_subscription IS DISTINCT FROM NEW.id_subscription
-       OR v_pay.period_starts_on IS DISTINCT FROM NEW.starts_on THEN
+       OR v_pay.period_starts_at IS DISTINCT FROM NEW.starts_at THEN
         PERFORM raise_rule('period_from_payment',
-            format('period %s needs a paid payment for it', NEW.starts_on));
+            format('period %s needs a paid payment for it', NEW.starts_at));
     END IF;
     RETURN NEW;
 END $$;
@@ -868,10 +875,9 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     JOIN reservations r ON r.id_reservation = s.id_reservation
     JOIN subscriptions sub ON sub.id_client = r.id_client
     JOIN subscription_periods p ON p.id_subscription = sub.id_subscription
-    CROSS JOIN LATERAL (SELECT (s.starts_at AT TIME ZONE space_time_zone(r.id_space))::date AS d) day
     WHERE s.id_single_reservation = p_id_single
-      AND sub.starts_on <= day.d AND (sub.ends_on IS NULL OR sub.ends_on >= day.d)
-      AND p.starts_on <= day.d AND day.d < p.starts_on + 30;
+      AND sub.starts_at <= s.starts_at AND (sub.ends_at IS NULL OR sub.ends_at > s.starts_at)
+      AND p.starts_at <= s.starts_at AND s.starts_at < p.starts_at + interval '720 hours';
 $$;
 
 CREATE FUNCTION trg_allowance() RETURNS trigger
@@ -886,7 +892,7 @@ BEGIN
     v_period := booking_period(NEW.id_single_reservation);
     IF v_period IS NULL THEN
         PERFORM raise_rule('allowance_from_period',
-            format('single %s uses allowance but no paid period contains its day', NEW.id_single_reservation));
+            format('single %s uses allowance but no paid period contains its start', NEW.id_single_reservation));
     END IF;
     UPDATE subscription_periods SET allowance_left = allowance_left - NEW.allowance_part
     WHERE id_subscription_period = v_period;
@@ -935,15 +941,15 @@ BEGIN
             FROM token_purchases WHERE id_token_purchase = NEW.id_token_purchase;
     ELSIF NEW.status = 'paid' AND NEW.id_subscription IS NOT NULL THEN
         SELECT * INTO v_sub FROM subscriptions WHERE id_subscription = NEW.id_subscription;
-        INSERT INTO subscription_periods (id_subscription, id_payment, starts_on, allowance_left, price_charged)
-        VALUES (NEW.id_subscription, NEW.id_payment, NEW.period_starts_on,
+        INSERT INTO subscription_periods (id_subscription, id_payment, starts_at, allowance_left, price_charged)
+        VALUES (NEW.id_subscription, NEW.id_payment, NEW.period_starts_at,
                 coalesce((SELECT tokens FROM tier_allowances WHERE id_tier = v_sub.id_tier
-                          AND valid_from <= NEW.period_starts_on ORDER BY valid_from DESC LIMIT 1), 0),
+                          AND valid_from <= NEW.period_starts_at ORDER BY valid_from DESC LIMIT 1), 0),
                 NEW.amount);
     ELSIF NEW.status = 'failed' AND NEW.id_subscription IS NOT NULL THEN
         UPDATE subscriptions
-        SET ends_on = greatest(NEW.period_starts_on - 1, starts_on), end_reason = 'unpaid'
-        WHERE id_subscription = NEW.id_subscription AND ends_on IS NULL;
+        SET ends_at = greatest(NEW.period_starts_at, starts_at), end_reason = 'unpaid'
+        WHERE id_subscription = NEW.id_subscription AND ends_at IS NULL;
     END IF;
     RETURN NULL;
 END $$;
@@ -1024,8 +1030,8 @@ END $$;
 CREATE FUNCTION trg_period_snapshot_frozen() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
-    IF (NEW.id_subscription, NEW.id_payment, NEW.starts_on, NEW.price_charged)
-       IS DISTINCT FROM (OLD.id_subscription, OLD.id_payment, OLD.starts_on, OLD.price_charged) THEN
+    IF (NEW.id_subscription, NEW.id_payment, NEW.starts_at, NEW.price_charged)
+       IS DISTINCT FROM (OLD.id_subscription, OLD.id_payment, OLD.starts_at, OLD.price_charged) THEN
         PERFORM raise_rule('price_snapshot_frozen', 'only allowance_left of a period changes');
     END IF;
     RETURN NEW;
@@ -1065,16 +1071,16 @@ BEGIN
     IF NEW.id_currency <> v_sub.id_currency THEN
         PERFORM raise_rule('payment_matches_item', 'a period payment is in the subscription currency');
     END IF;
-    IF NEW.period_starts_on < v_sub.starts_on OR (NEW.period_starts_on - v_sub.starts_on) % 30 <> 0 THEN
+    IF NOT on_period_grid(v_sub.starts_at, NEW.period_starts_at) THEN
         PERFORM raise_rule('period_on_grid',
-            format('%s is not a period start of the subscription', NEW.period_starts_on));
+            format('%s is not a period start of the subscription', NEW.period_starts_at));
     END IF;
-    IF currency_retired(NEW.id_currency, current_date) AND v_sub.starts_on >=
+    IF currency_retired(NEW.id_currency, current_date) AND v_sub.starts_at >=
        (SELECT retired_on FROM currencies WHERE id_currency = NEW.id_currency) THEN
         PERFORM raise_rule('currency_not_retired', format('%s is retired', NEW.id_currency));
     END IF;
     SELECT price INTO v_price FROM tier_prices
-    WHERE id_tier = v_sub.id_tier AND id_currency = v_sub.id_currency AND valid_from <= NEW.period_starts_on
+    WHERE id_tier = v_sub.id_tier AND id_currency = v_sub.id_currency AND valid_from <= NEW.period_starts_at
     ORDER BY valid_from DESC LIMIT 1;
     IF v_price IS NULL OR NEW.amount <> v_price THEN
         PERFORM raise_rule('payment_matches_item', format('a period payment equals the tier price %s', v_price));
@@ -1088,9 +1094,9 @@ BEGIN
     IF TG_OP = 'DELETE' THEN
         PERFORM raise_rule('payment_kept', 'payments are never deleted');
     END IF;
-    IF (NEW.amount, NEW.id_currency, NEW.id_token_purchase, NEW.id_subscription, NEW.period_starts_on, NEW.due_on)
+    IF (NEW.amount, NEW.id_currency, NEW.id_token_purchase, NEW.id_subscription, NEW.period_starts_at, NEW.due_on)
        IS DISTINCT FROM (OLD.amount, OLD.id_currency,
-           OLD.id_token_purchase, OLD.id_subscription, OLD.period_starts_on, OLD.due_on) THEN
+           OLD.id_token_purchase, OLD.id_subscription, OLD.period_starts_at, OLD.due_on) THEN
         PERFORM raise_rule('payment_kept', 'only the status, payment date and provider number of a payment change');
     END IF;
     RETURN NEW;
