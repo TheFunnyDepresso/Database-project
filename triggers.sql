@@ -459,7 +459,7 @@ LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
     IF NEW.starts_on <> current_date THEN
         PERFORM raise_rule('subscription_starts_today',
-            format('a subscription starts today, not on %s', NEW.starts_on));
+            format('a subscription should start today, not on %s', NEW.starts_on));
     END IF;
     RETURN NEW;
 END $$;
