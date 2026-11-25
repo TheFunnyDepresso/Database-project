@@ -422,7 +422,8 @@ BEGIN
     IF v_single.status IN ('confirmed', 'completed', 'no_show') AND v_spent <> v_single.bought_part THEN
         PERFORM raise_rule('single_tokens_paid', format('single %s has spent %s of its %s bought tokens',
             p_id_single, v_spent, v_single.bought_part));
-    ELSIF v_single.status IN ('unpaid', 'cancelled', 'expired') AND v_spent <> 0 THEN
+    ELSIF v_single.status IN ('unpaid', 'cancelled', 'expired') AND v_spent <> 0
+          AND v_single.cancel_reason IS DISTINCT FROM 'client blocked' THEN
         PERFORM raise_rule('single_tokens_paid', format('single %s keeps %s tokens it should have returned',
             p_id_single, v_spent));
     END IF;
@@ -632,7 +633,11 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
         LEFT JOIN requests q ON q.id_request = rr.id_request
         WHERE s.id_space = p_id_space AND s.status = 'confirmed'
           AND s.starts_at <= p_at AND p_at < s.ends_at
-          AND p_id_user_account IN (u.id_user_account, m.id_user_account, q.id_asker_user_account))
+          AND (p_id_user_account = u.id_user_account
+               OR (p_id_user_account IN (m.id_user_account, q.id_asker_user_account)
+                   AND EXISTS (SELECT 1 FROM memberships cm JOIN companies c ON c.id_company = cm.id_company
+                               WHERE c.id_client = r.id_client AND cm.id_user_account = p_id_user_account
+                                 AND membership_current(cm.id_membership, p_at::date)))))
     OR EXISTS (
         SELECT 1 FROM access_grants g
         WHERE reservation_space(g.id_reservation) = p_id_space AND g.revoked_at IS NULL
@@ -688,5 +693,233 @@ BEGIN
     END IF;
     RETURN NULL;
 END $$;
+
+CREATE FUNCTION new_code() RETURNS text
+LANGUAGE sql VOLATILE SET search_path = pg_catalog, public AS $$
+    SELECT lpad(((('x' || encode(gen_random_bytes(4), 'hex'))::bit(32)::bigint) % 1000000)::text, 6, '0');
+$$;
+
+CREATE FUNCTION user_client(p_id_user_account bigint) RETURNS bigint
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT id_client FROM user_accounts WHERE id_user_account = p_id_user_account;
+$$;
+
+CREATE FUNCTION current_membership(p_id_user_account bigint, p_id_company bigint) RETURNS bigint
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT id_membership FROM memberships
+    WHERE id_user_account = p_id_user_account AND id_company = p_id_company
+      AND membership_current(id_membership, current_date);
+$$;
+
+CREATE FUNCTION require_company_permission(p_id_user_account bigint, p_id_company bigint, p_code text)
+RETURNS void
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF NOT company_has_permission(p_id_user_account, p_id_company, p_code) THEN
+        PERFORM raise_rule('company_permission',
+            format('user %s may not use %s for company %s', p_id_user_account, p_code, p_id_company));
+    END IF;
+END $$;
+
+CREATE FUNCTION require_staff_permission(p_id_staff_member bigint, p_code text, p_id_building bigint DEFAULT NULL)
+RETURNS void
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF NOT staff_has_permission(p_id_staff_member, p_code, p_id_building) THEN
+        PERFORM raise_rule('staff_permission', format('staff member %s may not use %s%s', p_id_staff_member, p_code,
+            CASE WHEN p_id_building IS NULL THEN '' ELSE format(' in building %s', p_id_building) END));
+    END IF;
+END $$;
+
+CREATE FUNCTION acting_client(p_id_user_account bigint, p_id_company bigint, p_code text) RETURNS bigint
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF p_id_company IS NULL THEN
+        RETURN user_client(p_id_user_account);
+    END IF;
+    PERFORM require_company_permission(p_id_user_account, p_id_company, p_code);
+    RETURN (SELECT id_client FROM companies WHERE id_company = p_id_company);
+END $$;
+
+CREATE FUNCTION may_act_for_client(p_id_user_account bigint, p_id_client bigint, p_code text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT user_client(p_id_user_account) = p_id_client
+        OR company_has_permission(p_id_user_account, client_company(p_id_client), p_code);
+$$;
+
+CREATE FUNCTION lock_client(p_id_client bigint) RETURNS void
+LANGUAGE sql SET search_path = pg_catalog, public AS $$
+    SELECT 1 FROM clients WHERE id_client = p_id_client FOR UPDATE;
+$$;
+
+CREATE FUNCTION lock_spaces(p_spaces bigint[]) RETURNS void
+LANGUAGE sql SET search_path = pg_catalog, public AS $$
+    SELECT 1 FROM spaces WHERE id_space = ANY (p_spaces) ORDER BY id_space FOR UPDATE;
+$$;
+
+CREATE FUNCTION lock_client_periods(p_id_client bigint) RETURNS void
+LANGUAGE sql SET search_path = pg_catalog, public AS $$
+    SELECT 1 FROM subscription_periods p JOIN subscriptions s ON s.id_subscription = p.id_subscription
+    WHERE s.id_client = p_id_client AND p.starts_at + s.period_length > now()
+    ORDER BY p.id_subscription_period FOR UPDATE OF p;
+$$;
+
+CREATE FUNCTION client_spaces(p_id_client bigint) RETURNS bigint[]
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT coalesce(array_agg(DISTINCT x.id_space), '{}') FROM (
+        SELECT s.id_space FROM single_reservations s JOIN reservations r ON r.id_reservation = s.id_reservation
+        WHERE r.id_client = p_id_client AND s.status IN ('confirmed', 'unpaid') AND s.ends_at > now()
+        UNION
+        SELECT p.id_space FROM periodic_reservations p JOIN reservations r ON r.id_reservation = p.id_reservation
+        WHERE r.id_client = p_id_client AND p.status <> 'ended') x;
+$$;
+
+CREATE FUNCTION lock_client_scope(p_id_client bigint, p_spaces bigint[]) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    PERFORM lock_spaces(p_spaces);
+    PERFORM lock_client_periods(p_id_client);
+    PERFORM lock_client(p_id_client);
+END $$;
+
+CREATE FUNCTION create_repeats(p_id_periodic bigint, p_until timestamptz) RETURNS integer
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_p periodic_reservations%ROWTYPE;
+    v_res reservations%ROWTYPE;
+    v_tz text;
+    v_day date;
+    v_start timestamptz;
+    v_end timestamptz;
+    v_cost integer;
+    v_split record;
+    v_id_reservation bigint;
+    v_id_single bigint;
+    v_count integer := 0;
+BEGIN
+    SELECT * INTO v_p FROM periodic_reservations WHERE id_periodic_reservation = p_id_periodic;
+    IF NOT FOUND OR v_p.status = 'ended' THEN
+        RETURN 0;
+    END IF;
+    SELECT * INTO v_res FROM reservations WHERE id_reservation = v_p.id_reservation;
+    PERFORM lock_client_scope(v_res.id_client, ARRAY[v_p.id_space]);
+    SELECT * INTO v_p FROM periodic_reservations WHERE id_periodic_reservation = p_id_periodic FOR UPDATE;
+    IF v_p.status = 'ended' THEN
+        RETURN 0;
+    END IF;
+    v_tz := space_time_zone(v_p.id_space);
+    FOR v_day IN
+        SELECT d::date FROM generate_series(greatest(v_p.starts_on, (now() AT TIME ZONE v_tz)::date),
+            least(coalesce(v_p.ends_on, (p_until AT TIME ZONE v_tz)::date), (p_until AT TIME ZONE v_tz)::date),
+            interval '1 day') d
+        WHERE extract(isodow FROM d) = v_p.weekday
+    LOOP
+        v_start := (v_day + v_p.start_time) AT TIME ZONE v_tz;
+        v_end := (v_day + v_p.end_time) AT TIME ZONE v_tz;
+        CONTINUE WHEN v_start <= now() OR v_start >= p_until;
+        CONTINUE WHEN EXISTS (SELECT 1 FROM single_reservations
+                              WHERE id_periodic_reservation = p_id_periodic AND starts_at = v_start);
+        CONTINUE WHEN (booking_problem(v_p.id_space, v_start, v_end, NULL, p_id_periodic)).rule IS NOT NULL;
+        v_cost := token_cost(v_p.id_space, v_start, v_end);
+        CONTINUE WHEN v_cost IS NULL;
+        SELECT * INTO v_split FROM split_cost(v_res.id_client, v_start, v_cost);
+        INSERT INTO reservations (id_client, id_made_by_membership)
+        VALUES (v_res.id_client, v_res.id_made_by_membership) RETURNING id_reservation INTO v_id_reservation;
+        IF v_split.tokens_to_buy = 0 THEN
+            INSERT INTO single_reservations (id_reservation, id_space, id_periodic_reservation, starts_at, ends_at,
+                                             token_cost, allowance_part, bought_part)
+            VALUES (v_id_reservation, v_p.id_space, p_id_periodic, v_start, v_end,
+                    v_cost, v_split.allowance_part, v_split.bought_part)
+            RETURNING id_single_reservation INTO v_id_single;
+            IF v_split.bought_part > 0 THEN
+                INSERT INTO token_balance_entries (id_single_reservation, token_change)
+                VALUES (v_id_single, -v_split.bought_part);
+            END IF;
+        ELSE
+            INSERT INTO single_reservations (id_reservation, id_space, id_periodic_reservation, starts_at, ends_at,
+                                             token_cost, allowance_part, bought_part, status)
+            VALUES (v_id_reservation, v_p.id_space, p_id_periodic, v_start, v_end, v_cost, 0, v_cost, 'unpaid');
+            UPDATE periodic_reservations SET status = 'payment_overdue'
+            WHERE id_periodic_reservation = p_id_periodic AND status = 'active';
+        END IF;
+        v_count := v_count + 1;
+    END LOOP;
+    RETURN v_count;
+END $$;
+
+CREATE FUNCTION repeats_until(p_id_periodic bigint) RETURNS timestamptz
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT coalesce(
+        (SELECT p.starts_at + sub.period_length FROM periodic_reservations pr
+         JOIN reservations r ON r.id_reservation = pr.id_reservation
+         JOIN subscription_periods p ON p.id_subscription_period = period_at(r.id_client, now())
+         JOIN subscriptions sub ON sub.id_subscription = p.id_subscription
+         WHERE pr.id_periodic_reservation = p_id_periodic),
+        now() + setting('repeat_lead_time'));
+$$;
+
+CREATE FUNCTION company_role(p_name text) RETURNS bigint
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT id_company_role FROM company_roles WHERE name = p_name;
+$$;
+
+CREATE FUNCTION use_code(p_email text, p_purpose one_time_code_purpose, p_code text) RETURNS bigint
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_code one_time_codes%ROWTYPE;
+BEGIN
+    SELECT c.* INTO v_code FROM one_time_codes c
+    JOIN user_accounts u ON u.id_user_account = c.id_user_account
+    WHERE lower(btrim(u.email)) = lower(btrim(p_email)) AND c.purpose = p_purpose
+    ORDER BY c.sent_at DESC, c.id_one_time_code DESC LIMIT 1
+    FOR UPDATE OF c;
+    IF NOT FOUND OR v_code.used_at IS NOT NULL OR v_code.expires_at <= now() OR v_code.failed_attempts >= 5 THEN
+        RETURN NULL;
+    END IF;
+    IF crypt(p_code, v_code.code_hash) <> v_code.code_hash THEN
+        UPDATE one_time_codes SET failed_attempts = failed_attempts + 1
+        WHERE id_one_time_code = v_code.id_one_time_code;
+        RETURN NULL;
+    END IF;
+    UPDATE one_time_codes SET used_at = now() WHERE id_one_time_code = v_code.id_one_time_code;
+    RETURN v_code.id_user_account;
+END $$;
+
+CREATE FUNCTION cancel_broken_singles(p_id_staff_member bigint, p_spaces bigint[], p_rule text, p_reason text)
+RETURNS integer
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_count integer;
+BEGIN
+    PERFORM 1 FROM spaces WHERE id_space = ANY (p_spaces) ORDER BY id_space FOR UPDATE;
+    UPDATE single_reservations s SET status = 'cancelled', cancelled_at = now(), cancel_reason = p_reason,
+           id_cancelled_by_staff_member = p_id_staff_member
+    WHERE s.id_space = ANY (p_spaces) AND s.status IN ('confirmed', 'unpaid') AND s.starts_at > now()
+      AND (booking_problem(s.id_space, s.starts_at, s.ends_at, s.id_single_reservation,
+                           s.id_periodic_reservation)).rule = p_rule;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    RETURN v_count;
+END $$;
+
+CREATE FUNCTION end_retired_periodics(p_spaces bigint[]) RETURNS integer
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_count integer;
+BEGIN
+    UPDATE periodic_reservations p SET status = 'ended',
+           ends_on = greatest(p.starts_on, space_retired_on(p.id_space) - 1)
+    WHERE p.id_space = ANY (p_spaces) AND p.status <> 'ended'
+      AND space_retired_on(p.id_space) IS NOT NULL
+      AND (p.ends_on IS NULL OR p.ends_on >= space_retired_on(p.id_space));
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    RETURN v_count;
+END $$;
+
+CREATE FUNCTION building_spaces(p_id_building bigint) RETURNS bigint[]
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT coalesce(array_agg(s.id_space ORDER BY s.id_space), '{}') FROM spaces s
+    JOIN rooms r ON r.id_room = s.id_room JOIN floors f ON f.id_floor = r.id_floor
+    WHERE f.id_building = p_id_building;
+$$;
 
 COMMIT;

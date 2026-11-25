@@ -16,6 +16,7 @@ INSERT INTO settings (code, value, description) VALUES
     ('user_session_lifetime', '7 days', 'How long a user session lasts after its last use'),
     ('staff_session_lifetime', '8 hours', 'How long a staff session lasts after its last use'),
     ('repeat_lead_time', '28 days', 'How far ahead repeats are created for clients without a subscription'),
-    ('unverified_account_cleanup', '14 days', 'How long an unverified account is kept before it is deleted');
+    ('unverified_account_cleanup', '14 days', 'How long an unverified account is kept before it is deleted'),
+    ('booking_change_deadline', '1 hour', 'How long before its start a client can still change or cancel a booking');
 
 COMMIT;

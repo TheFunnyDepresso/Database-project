@@ -398,15 +398,54 @@ BEGIN
         PERFORM raise_rule('booking_path', 'the reservation request is not granted for this company');
     END IF;
     IF NEW.id_made_by_membership IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM memberships m WHERE m.id_membership = NEW.id_made_by_membership
-          AND m.id_company = v_company AND membership_current(m.id_membership, NEW.created_at::date)) THEN
-        PERFORM raise_rule('booking_path', 'the membership is not a current member of this company');
+        SELECT 1 FROM memberships m WHERE m.id_membership = NEW.id_made_by_membership AND m.id_company = v_company) THEN
+        PERFORM raise_rule('booking_path', 'the membership belongs to another company');
     END IF;
     RETURN NEW;
 END $$;
 
 CREATE TRIGGER trg_booking_path BEFORE INSERT ON reservations
     FOR EACH ROW EXECUTE FUNCTION trg_booking_path();
+
+CREATE FUNCTION trg_reservation_kept() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF (NEW.id_client, NEW.id_reservation_request, NEW.id_made_by_membership, NEW.created_at)
+       IS DISTINCT FROM (OLD.id_client, OLD.id_reservation_request, OLD.id_made_by_membership, OLD.created_at) THEN
+        PERFORM raise_rule('reservation_kept', 'a reservation keeps its client, booking path and creation time');
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_reservation_kept BEFORE UPDATE ON reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_reservation_kept();
+
+CREATE FUNCTION trg_booking_member() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_res reservations%ROWTYPE;
+BEGIN
+    SELECT * INTO v_res FROM reservations WHERE id_reservation = NEW.id_reservation;
+    IF TG_TABLE_NAME = 'single_reservations' AND NEW.id_periodic_reservation IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM periodic_reservations p JOIN reservations rp ON rp.id_reservation = p.id_reservation
+                       WHERE p.id_periodic_reservation = NEW.id_periodic_reservation
+                         AND rp.id_made_by_membership IS NOT DISTINCT FROM v_res.id_made_by_membership
+                         AND v_res.id_reservation_request IS NULL) THEN
+            PERFORM raise_rule('booking_path', 'a repeat has the booking path of its periodic reservation');
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF v_res.id_made_by_membership IS NOT NULL
+       AND NOT membership_current(v_res.id_made_by_membership, v_res.created_at::date) THEN
+        PERFORM raise_rule('booking_path', 'the membership is not a current member of this company');
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_booking_member BEFORE INSERT ON single_reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_booking_member();
+CREATE TRIGGER trg_booking_member BEFORE INSERT ON periodic_reservations
+    FOR EACH ROW EXECUTE FUNCTION trg_booking_member();
 
 -- 8 repeats match their periodic reservation
 
@@ -641,11 +680,11 @@ BEGIN
     END IF;
     SELECT coalesce(sum(token_change), 0) INTO v_spent FROM token_balance_entries
     WHERE id_single_reservation = NEW.id_single_reservation;
-    IF NEW.bought_part > 0 AND v_spent = -NEW.bought_part THEN
+    IF NEW.bought_part > 0 AND v_spent = -NEW.bought_part AND NEW.cancel_reason IS DISTINCT FROM 'client blocked' THEN
         INSERT INTO token_balance_entries (id_single_reservation, token_change)
         VALUES (NEW.id_single_reservation, NEW.bought_part);
     END IF;
-    IF NEW.allowance_part > 0 THEN
+    IF NEW.allowance_part > 0 AND NEW.cancel_reason IS DISTINCT FROM 'client blocked' THEN
         UPDATE subscription_periods SET allowance_left = allowance_left + NEW.allowance_part
         WHERE id_subscription_period = booking_period(NEW.id_single_reservation);
     END IF;
@@ -1114,8 +1153,9 @@ DECLARE
     v_rate integer;
 BEGIN
     IF TG_OP = 'UPDATE' AND (NEW.starts_at, NEW.ends_at) IS NOT DISTINCT FROM (OLD.starts_at, OLD.ends_at) THEN
-        IF (NEW.token_cost, NEW.allowance_part, NEW.bought_part)
-           IS DISTINCT FROM (OLD.token_cost, OLD.allowance_part, OLD.bought_part) THEN
+        IF NEW.token_cost IS DISTINCT FROM OLD.token_cost
+           OR ((NEW.allowance_part, NEW.bought_part) IS DISTINCT FROM (OLD.allowance_part, OLD.bought_part)
+               AND NOT (OLD.status = 'unpaid' AND NEW.status = 'confirmed')) THEN
             PERFORM raise_rule('single_cost_kept', 'the cost of a single changes only with its time');
         END IF;
         RETURN NEW;
@@ -1215,8 +1255,9 @@ BEGIN
         END IF;
     ELSIF (NEW.id_user_account, NEW.purpose, NEW.code_hash, NEW.sent_at, NEW.expires_at)
           IS DISTINCT FROM (OLD.id_user_account, OLD.purpose, OLD.code_hash, OLD.sent_at, OLD.expires_at)
-          OR (OLD.used_at IS NOT NULL AND NEW.used_at IS DISTINCT FROM OLD.used_at) THEN
-        PERFORM raise_rule('code_lifetime', 'a one-time code only gets used, once');
+          OR (OLD.used_at IS NOT NULL AND NEW.used_at IS DISTINCT FROM OLD.used_at)
+          OR NEW.failed_attempts < OLD.failed_attempts THEN
+        PERFORM raise_rule('code_lifetime', 'a one-time code only gets used, once, and its failed tries only grow');
     END IF;
     RETURN NEW;
 END $$;
@@ -1269,5 +1310,41 @@ CREATE TRIGGER trg_setting_kept BEFORE UPDATE ON settings
     FOR EACH ROW EXECUTE FUNCTION trg_setting_kept();
 CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON settings
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('code');
+
+CREATE FUNCTION trg_admin_gets_permission() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'staff_permissions' THEN
+        INSERT INTO staff_role_permissions (id_staff_role, id_staff_permission)
+        SELECT system_admin_role(), NEW.id_staff_permission WHERE system_admin_role() IS NOT NULL
+        ON CONFLICT DO NOTHING;
+    ELSE
+        INSERT INTO staff_role_permissions (id_staff_role, id_staff_permission)
+        SELECT NEW.id_staff_role, id_staff_permission FROM staff_permissions
+        ON CONFLICT DO NOTHING;
+    END IF;
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER trg_admin_gets_permission AFTER INSERT ON staff_permissions
+    FOR EACH ROW EXECUTE FUNCTION trg_admin_gets_permission();
+CREATE TRIGGER trg_admin_gets_permission AFTER INSERT OR UPDATE OF name ON staff_roles
+    FOR EACH ROW WHEN (NEW.name = 'system admin') EXECUTE FUNCTION trg_admin_gets_permission();
+
+CREATE FUNCTION trg_admin_keeps_permissions() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF OLD.id_staff_role = system_admin_role()
+       AND EXISTS (SELECT 1 FROM staff_permissions WHERE id_staff_permission = OLD.id_staff_permission)
+       AND NOT EXISTS (SELECT 1 FROM staff_role_permissions
+                       WHERE id_staff_role = OLD.id_staff_role AND id_staff_permission = OLD.id_staff_permission) THEN
+        PERFORM raise_rule('admin_has_every_permission',
+            format('the system admin role keeps permission %s', OLD.id_staff_permission));
+    END IF;
+    RETURN NULL;
+END $$;
+
+CREATE CONSTRAINT TRIGGER admin_keeps_permissions AFTER UPDATE OR DELETE ON staff_role_permissions
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_admin_keeps_permissions();
 
 COMMIT;

@@ -187,6 +187,7 @@ CREATE TABLE one_time_codes(
     sent_at timestamptz not null default now(),
     expires_at timestamptz not null,
     used_at timestamptz,
+    failed_attempts integer not null default 0 check (failed_attempts BETWEEN 0 AND 5),
     PRIMARY KEY (id_one_time_code),
     CONSTRAINT chk_one_time_code_order CHECK (expires_at > sent_at AND used_at >= sent_at AND used_at <= expires_at),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
