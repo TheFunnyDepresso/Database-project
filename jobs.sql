@@ -1,5 +1,7 @@
 BEGIN TRANSACTION;
 
+-- Job: creates the pending payment for the next period of every running subscription whose period has
+-- ended.
 CREATE PROCEDURE bill_due_periods(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -27,6 +29,7 @@ BEGIN
     END LOOP;
 END $$;
 
+-- Job: marks payments still pending too long after their due date as failed.
 CREATE PROCEDURE fail_stale_payments(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -45,6 +48,8 @@ BEGIN
     END LOOP;
 END $$;
 
+-- Job: expires the unpaid repeats of weekly bookings overdue for longer than the grace period, and ends
+-- those bookings.
 CREATE PROCEDURE expire_unpaid_repeats(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -77,6 +82,7 @@ BEGIN
     p_count := p_count + v_n;
 END $$;
 
+-- Job: creates the repeats of every running weekly booking up to the lead time ahead.
 CREATE PROCEDURE create_due_repeats(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -100,6 +106,7 @@ BEGIN
     END LOOP;
 END $$;
 
+-- Job: ends weekly bookings whose end date has passed.
 CREATE PROCEDURE end_finished_periodics(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -120,6 +127,7 @@ BEGIN
     END LOOP;
 END $$;
 
+-- Job: marks confirmed singles that are over as completed.
 CREATE PROCEDURE complete_past_reservations(p_limit integer DEFAULT 5000, INOUT p_count integer DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -130,6 +138,7 @@ BEGIN
     GET DIAGNOSTICS p_count = ROW_COUNT;
 END $$;
 
+-- Job: deletes accounts that were never verified, with their codes and sessions.
 CREATE PROCEDURE delete_unverified_accounts(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -154,6 +163,7 @@ BEGIN
     END LOOP;
 END $$;
 
+-- Runs all the jobs once, in order, and returns how many rows each one handled.
 CREATE PROCEDURE run_jobs(INOUT p_summary text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE

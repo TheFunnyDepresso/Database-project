@@ -1,5 +1,6 @@
 BEGIN TRANSACTION;
 
+-- Creates a company with its client row and makes the caller its owner.
 CREATE PROCEDURE create_company(p_token text, p_name text, p_billing_data text, p_email text,
     p_phone_number text,
                                 INOUT p_id_company bigint DEFAULT NULL)
@@ -19,6 +20,8 @@ BEGIN
     VALUES (v_id_membership, company_role('owner'), v_user, now());
 END $$;
 
+-- Invites an active user account to a company with a given role; inviting someone above employee also needs
+-- the right to assign managers.
 CREATE PROCEDURE invite_member(p_token text, p_id_company bigint, p_email text, p_id_company_role bigint,
                                INOUT p_id_invitation bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -40,6 +43,7 @@ BEGIN
     RETURNING id_invitation INTO p_id_invitation;
 END $$;
 
+-- Accepts or declines an invitation; accepting makes the user a member with the invited role.
 CREATE PROCEDURE answer_invitation(p_token text, p_id_invitation bigint, p_accept boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -64,6 +68,8 @@ BEGIN
     END IF;
 END $$;
 
+-- Removes someone from a company today, with their groups, the grants they got from the company and their
+-- pending requests. An owner has to hand over ownership first.
 CREATE PROCEDURE remove_member(p_token text, p_id_membership bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -92,6 +98,7 @@ BEGIN
       AND status = 'pending';
 END $$;
 
+-- Gives a member a different company role, but never owner; ownership only moves by transfer.
 CREATE PROCEDURE set_member_role(p_token text, p_id_membership bigint, p_id_company_role bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -109,6 +116,7 @@ BEGIN
     VALUES (p_id_membership, p_id_company_role, v_user, now());
 END $$;
 
+-- Hands the owner role to another current member; the old owner becomes an employee.
 CREATE PROCEDURE transfer_ownership(p_token text, p_id_company bigint, p_id_new_owner_membership bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -126,6 +134,7 @@ BEGIN
            (v_own, company_role('employee'), v_user, now());
 END $$;
 
+-- Creates a named group of members inside a company.
 CREATE PROCEDURE create_user_group(p_token text, p_id_company bigint, p_name text,
                                    INOUT p_id_user_group bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -137,6 +146,7 @@ BEGIN
     VALUES (p_id_company, v_user, p_name, current_date) RETURNING id_user_group INTO p_id_user_group;
 END $$;
 
+-- Adds a current company member to one of its groups.
 CREATE PROCEDURE add_group_member(p_token text, p_id_user_group bigint, p_id_user_account bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -148,6 +158,7 @@ BEGIN
         p_id_user_account);
 END $$;
 
+-- Takes someone out of a group from today.
 CREATE PROCEDURE remove_group_member(p_token text, p_id_group_membership bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -160,6 +171,7 @@ BEGIN
     WHERE id_group_membership = p_id_group_membership AND (ends_on IS NULL OR ends_on > current_date);
 END $$;
 
+-- Lets a member ask their company to book a space; the booking rules are checked right away.
 CREATE PROCEDURE request_reservation(p_token text, p_id_company bigint, p_id_space bigint,
                                      p_starts_at timestamptz, p_ends_at timestamptz,
                                      INOUT p_id_request bigint DEFAULT NULL)
@@ -182,6 +194,8 @@ BEGIN
     VALUES (p_id_request, p_id_space, p_starts_at, p_ends_at);
 END $$;
 
+-- Finds the company's confirmed booking on a space that covers a whole time, the one an access request is
+-- about.
 CREATE FUNCTION company_reservation_covering(p_id_company bigint, p_id_space bigint,
                                              p_starts_at timestamptz, p_ends_at timestamptz) RETURNS bigint
 LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
@@ -193,6 +207,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     ORDER BY r.id_reservation LIMIT 1;
 $$;
 
+-- Lets a member ask for access to one of the company's bookings, for themselves or for a group they are in.
 CREATE PROCEDURE request_access(p_token text, p_id_company bigint, p_id_space bigint,
                                 p_starts_at timestamptz, p_ends_at timestamptz, p_id_user_group bigint,
                                 INOUT p_id_request bigint DEFAULT NULL)
@@ -220,6 +235,7 @@ BEGIN
             p_starts_at, p_ends_at);
 END $$;
 
+-- Changes a company's name, billing data, email and phone.
 CREATE PROCEDURE change_company(p_token text, p_id_company bigint, p_name text, p_billing_data text,
     p_email text,
                                 p_phone_number text)
@@ -231,6 +247,7 @@ BEGIN
     WHERE id_company = p_id_company;
 END $$;
 
+-- Renames a company group.
 CREATE PROCEDURE rename_user_group(p_token text, p_id_user_group bigint, p_name text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN

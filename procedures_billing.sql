@@ -1,5 +1,6 @@
 BEGIN TRANSACTION;
 
+-- Saves a card (the payment provider's reference and its last 4 digits) for a user or company.
 CREATE PROCEDURE save_payment_method(p_token text, p_id_company bigint, p_provider_reference text,
     p_card_last4 text,
                                      INOUT p_id_payment_method bigint DEFAULT NULL)
@@ -12,6 +13,8 @@ BEGIN
         p_card_last4) RETURNING id_payment_method INTO p_id_payment_method;
 END $$;
 
+-- Starts a token purchase at today's price and creates its pending payment; the tokens arrive once the
+-- payment is recorded as paid.
 CREATE PROCEDURE buy_tokens(p_token text, p_id_company bigint, p_id_currency character(3),
     p_token_count integer,
                             INOUT p_id_payment bigint DEFAULT NULL)
@@ -27,12 +30,15 @@ BEGIN
     RETURNING id_payment INTO p_id_payment;
 END $$;
 
+-- Returns the subscription a client has running right now, if any.
 CREATE FUNCTION current_subscription(p_id_client bigint) RETURNS bigint
 LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id_subscription FROM subscriptions
     WHERE id_client = p_id_client AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now());
 $$;
 
+-- Starts a subscription now with a pending payment for its first period. Restarting the same plan undoes a
+-- cancellation; a different one replaces the running subscription.
 CREATE PROCEDURE start_subscription(p_token text, p_id_company bigint, p_id_tier bigint,
     p_id_currency character(3),
                                     p_id_payment_method bigint, INOUT p_id_payment bigint DEFAULT NULL)
@@ -70,6 +76,7 @@ BEGIN
     RETURNING id_payment INTO p_id_payment;
 END $$;
 
+-- Moves the running subscription to another tier, keeping its currency and payment method.
 CREATE PROCEDURE change_tier(p_token text, p_id_company bigint, p_id_tier bigint,
                              INOUT p_id_payment bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -86,6 +93,7 @@ BEGIN
                             p_id_payment);
 END $$;
 
+-- Cancels the running subscription at the end of the period already paid for.
 CREATE PROCEDURE end_subscription(p_token text, p_id_company bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -105,6 +113,8 @@ BEGIN
     WHERE id_subscription = v_current.id_subscription;
 END $$;
 
+-- Records what the payment provider said about a payment. Paid tokens are added and a paid period starts; a
+-- failed period payment ends the subscription.
 CREATE PROCEDURE record_payment_result(p_id_payment bigint, p_paid boolean, p_provider_transaction_no text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -131,6 +141,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Issues an invoice for some of a client's paid payments, copying their billing data at that moment.
 CREATE PROCEDURE issue_invoice(p_token text, p_id_client bigint, p_invoice_number text,
     p_id_payments bigint[],
                                INOUT p_id_invoice bigint DEFAULT NULL)
@@ -147,6 +158,7 @@ BEGIN
     INSERT INTO invoice_items (id_invoice, id_payment) SELECT p_id_invoice, unnest(p_id_payments);
 END $$;
 
+-- Switches the running subscription to another saved card of the same client.
 CREATE PROCEDURE change_payment_method(p_token text, p_id_company bigint, p_id_payment_method bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE

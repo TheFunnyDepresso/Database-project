@@ -1,5 +1,6 @@
 BEGIN TRANSACTION;
 
+-- At commit, checks that every client touched in the transaction is exactly one user or one company.
 CREATE FUNCTION trg_one_subtype_per_client() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -20,6 +21,7 @@ CREATE CONSTRAINT TRIGGER one_subtype_per_client AFTER INSERT OR UPDATE OF id_cl
 CREATE CONSTRAINT TRIGGER one_subtype_per_client AFTER INSERT OR UPDATE OF id_client OR DELETE ON companies
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_client();
 
+-- At commit, checks that every reservation touched is exactly one single or one periodic reservation.
 CREATE FUNCTION trg_one_subtype_per_reservation() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -41,6 +43,7 @@ CREATE CONSTRAINT TRIGGER one_subtype_per_reservation
     AFTER INSERT OR UPDATE OF id_reservation OR DELETE ON periodic_reservations
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_reservation();
 
+-- At commit, checks that every request touched is exactly one reservation request or one access request.
 CREATE FUNCTION trg_one_subtype_per_request() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -62,6 +65,7 @@ CREATE CONSTRAINT TRIGGER one_subtype_per_request
     AFTER INSERT OR UPDATE OF id_request OR DELETE ON access_requests
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_request();
 
+-- At commit, refuses an invoice left without any payment on it.
 CREATE FUNCTION trg_invoice_has_items() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -79,6 +83,7 @@ CREATE CONSTRAINT TRIGGER invoice_has_items AFTER INSERT ON invoices
 CREATE CONSTRAINT TRIGGER invoice_has_items AFTER UPDATE OF id_invoice OR DELETE ON invoice_items
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_invoice_has_items();
 
+-- At commit, checks that a new company has its owner.
 CREATE FUNCTION trg_owner_from_company() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -86,6 +91,7 @@ BEGIN
     RETURN NULL;
 END $$;
 
+-- At commit, checks the company still has an owner when an owner's membership is added, ended or moved.
 CREATE FUNCTION trg_owner_from_membership() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -99,6 +105,7 @@ BEGIN
     RETURN NULL;
 END $$;
 
+-- At commit, checks the company still has an owner when a role change gives or takes the owner role.
 CREATE FUNCTION trg_owner_from_membership_role() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -128,6 +135,7 @@ CREATE CONSTRAINT TRIGGER one_owner_per_company
     AFTER INSERT OR UPDATE OF id_membership, id_company_role, effective_at OR DELETE ON membership_roles
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_owner_from_membership_role();
 
+-- At commit, checks someone is still system admin when the system admin role itself is changed.
 CREATE FUNCTION trg_system_admin_from_role() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -135,6 +143,7 @@ BEGIN
     RETURN NULL;
 END $$;
 
+-- At commit, checks someone is still system admin when a system admin assignment starts, ends or moves.
 CREATE FUNCTION trg_system_admin_from_assignment() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -145,6 +154,7 @@ BEGIN
     RETURN NULL;
 END $$;
 
+-- At commit, checks someone is still system admin when a system admin's employment dates change.
 CREATE FUNCTION trg_system_admin_from_staff_member() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -165,6 +175,7 @@ CREATE CONSTRAINT TRIGGER one_system_admin
     AFTER UPDATE OF employed_from, employed_until OR DELETE ON staff_members
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_system_admin_from_staff_member();
 
+-- At commit, checks a currency still has all its prices after a currency or price change.
 CREATE FUNCTION trg_currency_has_prices() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -176,6 +187,7 @@ BEGIN
     RETURN NULL;
 END $$;
 
+-- At commit, checks a tier still has a price in every currency after a tier or price change.
 CREATE FUNCTION trg_tier_has_prices() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -198,6 +210,8 @@ CREATE CONSTRAINT TRIGGER tier_has_prices AFTER INSERT OR UPDATE OF retired_on O
 CREATE CONSTRAINT TRIGGER tier_has_prices AFTER UPDATE OF id_currency, id_tier OR DELETE ON tier_prices
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_tier_has_prices();
 
+-- Starts a subscription now and copies the current period length onto it, so later setting changes don't
+-- move its periods.
 CREATE FUNCTION trg_subscription_start() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -212,6 +226,8 @@ END $$;
 CREATE TRIGGER trg_subscription_start BEFORE INSERT ON subscriptions
     FOR EACH ROW EXECUTE FUNCTION trg_subscription_start();
 
+-- Makes sure a subscription period starts on the subscription's period grid and comes from a paid payment
+-- of that period.
 CREATE FUNCTION trg_period_grid() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -240,6 +256,8 @@ END $$;
 CREATE TRIGGER trg_period_grid BEFORE INSERT ON subscription_periods
     FOR EACH ROW EXECUTE FUNCTION trg_period_grid();
 
+-- Accepts only a named time zone a whole number of hours from UTC, and refuses to change it while the
+-- building has reservations ahead.
 CREATE FUNCTION trg_check_time_zone() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -265,6 +283,7 @@ END $$;
 CREATE TRIGGER trg_check_time_zone BEFORE INSERT OR UPDATE OF time_zone ON buildings
     FOR EACH ROW EXECUTE FUNCTION trg_check_time_zone();
 
+-- Refuses a company role that would end up inheriting from itself.
 CREATE FUNCTION trg_no_company_role_cycle() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -281,6 +300,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
+-- Refuses a staff role that would end up inheriting from itself.
 CREATE FUNCTION trg_no_staff_role_cycle() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -302,6 +322,7 @@ CREATE TRIGGER trg_no_role_cycle BEFORE INSERT OR UPDATE OF id_inherits_from_com
 CREATE TRIGGER trg_no_role_cycle BEFORE INSERT OR UPDATE OF id_inherits_from_staff_role ON staff_roles
     FOR EACH ROW EXECUTE FUNCTION trg_no_staff_role_cycle();
 
+-- Allows only the planned status moves (for example unpaid to confirmed) on every table that has a status.
 CREATE FUNCTION trg_status_transition() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -359,6 +380,8 @@ CREATE TRIGGER trg_status_transition BEFORE INSERT OR UPDATE OF status ON single
 CREATE TRIGGER trg_status_transition BEFORE INSERT OR UPDATE OF status ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_status_transition();
 
+-- Checks how a reservation was made: an individual's has no request or membership, a company's has exactly
+-- one, a granted request or a current member.
 CREATE FUNCTION trg_booking_path() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -391,6 +414,7 @@ END $$;
 CREATE TRIGGER trg_booking_path BEFORE INSERT ON reservations
     FOR EACH ROW EXECUTE FUNCTION trg_booking_path();
 
+-- Refuses changing a reservation's client, booking path or creation time once it exists.
 CREATE FUNCTION trg_reservation_kept() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -406,6 +430,7 @@ END $$;
 CREATE TRIGGER trg_reservation_kept BEFORE UPDATE ON reservations
     FOR EACH ROW EXECUTE FUNCTION trg_reservation_kept();
 
+-- Refuses a company booking made through a membership that isn't current.
 CREATE FUNCTION trg_booking_member() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -434,6 +459,8 @@ CREATE TRIGGER trg_booking_member BEFORE INSERT ON single_reservations
 CREATE TRIGGER trg_booking_member BEFORE INSERT ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_booking_member();
 
+-- Makes sure a repeat falls on its periodic reservation's weekday, times and dates, and that its time and
+-- link never change.
 CREATE FUNCTION trg_repeat_match() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -477,6 +504,7 @@ CREATE TRIGGER trg_repeat_match BEFORE INSERT OR UPDATE OF starts_at, ends_at,
     id_periodic_reservation ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_repeat_match();
 
+-- Makes sure a booking from a request is on the requested space, and that no booking ever changes space.
 CREATE FUNCTION trg_request_space() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -496,6 +524,8 @@ CREATE TRIGGER trg_request_space BEFORE INSERT OR UPDATE OF id_space ON single_r
 CREATE TRIGGER trg_request_space BEFORE INSERT OR UPDATE OF id_space ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_request_space();
 
+-- Checks where an access grant comes from: on a company booking exactly one of a granted access request or
+-- a member allowed to give access.
 CREATE FUNCTION trg_grant_source() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -542,6 +572,7 @@ END $$;
 CREATE TRIGGER trg_grant_source BEFORE INSERT ON access_grants
     FOR EACH ROW EXECUTE FUNCTION trg_grant_source();
 
+-- Runs every booking rule on a confirmed or unpaid single when it is created or changed.
 CREATE FUNCTION trg_booking_check_single() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -552,6 +583,8 @@ BEGIN
     RETURN NEW;
 END $$;
 
+-- Runs the booking rules on a periodic reservation, including the overlap with other periodic reservations
+-- on the same space and weekday.
 CREATE FUNCTION trg_booking_check_periodic() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -586,6 +619,8 @@ BEGIN
     RETURN NEW;
 END $$;
 
+-- Runs the booking rules on a reservation request, so a request that could never be granted is refused at
+-- once.
 CREATE FUNCTION trg_booking_check_request() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -609,6 +644,8 @@ CREATE TRIGGER trg_booking_check
 CREATE TRIGGER trg_booking_check BEFORE UPDATE OF status ON requests
     FOR EACH ROW EXECUTE FUNCTION trg_booking_check_request();
 
+-- When a building closes for a day or a space goes out of order, cancels the singles it hits with a full
+-- return.
 CREATE FUNCTION trg_space_unavailable() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -635,6 +672,8 @@ CREATE TRIGGER trg_space_unavailable AFTER INSERT OR UPDATE ON out_of_order_peri
 CREATE TRIGGER trg_space_unavailable AFTER INSERT OR UPDATE ON closed_days
     FOR EACH ROW EXECUTE FUNCTION trg_space_unavailable();
 
+-- Takes allowance from the right period when a single is confirmed or moved, and moves it between periods
+-- when the start changes.
 CREATE FUNCTION trg_allowance() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -654,6 +693,8 @@ BEGIN
     RETURN NULL;
 END $$;
 
+-- Gives the tokens and allowance of a cancelled confirmed single back, unless it was cancelled because the
+-- client was blocked.
 CREATE FUNCTION trg_cancel_return() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -682,6 +723,8 @@ CREATE TRIGGER trg_allowance AFTER INSERT OR UPDATE OF status, starts_at,
 CREATE TRIGGER trg_cancel_return AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_cancel_return();
 
+-- When a payment is paid, adds the bought tokens or opens the paid subscription period; when it fails, ends
+-- the subscription it was for.
 CREATE FUNCTION trg_payment_result() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -712,6 +755,8 @@ END $$;
 CREATE TRIGGER trg_payment_result AFTER UPDATE OF status ON payments
     FOR EACH ROW EXECUTE FUNCTION trg_payment_result();
 
+-- Makes sure a token entry is right: a purchase adds its count once it is paid, and a single's entries
+-- always total either its bought part or nothing.
 CREATE FUNCTION trg_token_entry_amount() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -740,6 +785,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
+-- Keeps the client's cached token balance equal to the sum of their token entries.
 CREATE FUNCTION trg_token_balance() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -757,6 +803,8 @@ CREATE TRIGGER trg_token_entry_amount BEFORE INSERT ON token_balance_entries
 CREATE TRIGGER trg_token_balance AFTER INSERT ON token_balance_entries
     FOR EACH ROW EXECUTE FUNCTION trg_token_balance();
 
+-- Fills a token purchase's unit price and total from today's token price and keeps them unchanged
+-- afterwards.
 CREATE FUNCTION trg_price_snapshot() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -779,6 +827,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
+-- Keeps the price charged for a subscription period unchanged once the period exists.
 CREATE FUNCTION trg_period_snapshot_frozen() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -794,6 +843,8 @@ CREATE TRIGGER trg_price_snapshot BEFORE INSERT OR UPDATE ON token_purchases
 CREATE TRIGGER trg_period_snapshot_frozen BEFORE UPDATE ON subscription_periods
     FOR EACH ROW EXECUTE FUNCTION trg_period_snapshot_frozen();
 
+-- Makes sure a payment equals what it pays for: the purchase total, or the tier price at the period start,
+-- in a currency that isn't retired.
 CREATE FUNCTION trg_payment_matches_item() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -832,6 +883,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
+-- Never deletes a payment, and lets it change only its status, payment date and provider number.
 CREATE FUNCTION trg_payment_update() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -853,6 +905,8 @@ CREATE TRIGGER trg_payment_matches_item BEFORE INSERT ON payments
 CREATE TRIGGER trg_payment_update BEFORE UPDATE OR DELETE ON payments
     FOR EACH ROW EXECUTE FUNCTION trg_payment_update();
 
+-- Never lets a price, allowance, token cost or opening hours row change once it is valid; a change is a new
+-- row from a later date.
 CREATE FUNCTION trg_dated_values_frozen() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -864,6 +918,7 @@ BEGIN
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END $$;
 
+-- Refuses new prices, purchases, subscriptions and staff payments in a retired currency.
 CREATE FUNCTION trg_retired_currency() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -894,6 +949,7 @@ CREATE TRIGGER trg_retired_currency BEFORE INSERT ON subscriptions
 CREATE TRIGGER trg_retired_currency BEFORE INSERT ON staff_payments
     FOR EACH ROW EXECUTE FUNCTION trg_retired_currency();
 
+-- Makes sure an invoice only lists paid payments of its own client.
 CREATE FUNCTION trg_invoice_payments() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -913,6 +969,7 @@ END $$;
 CREATE TRIGGER trg_invoice_payments BEFORE INSERT OR UPDATE ON invoice_items
     FOR EACH ROW EXECUTE FUNCTION trg_invoice_payments();
 
+-- Issues an invoice now and keeps it unchanged afterwards.
 CREATE FUNCTION trg_invoice_frozen() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -932,6 +989,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
+-- Keeps the payments on an issued invoice unchanged.
 CREATE FUNCTION trg_invoice_items_frozen() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -954,6 +1012,7 @@ CREATE TRIGGER trg_invoice_frozen BEFORE INSERT OR UPDATE OR DELETE ON invoices
 CREATE TRIGGER trg_invoice_items_frozen BEFORE INSERT OR UPDATE OR DELETE ON invoice_items
     FOR EACH ROW EXECUTE FUNCTION trg_invoice_items_frozen();
 
+-- Refuses any change or delete on tables that only ever grow: entry logs, change history and token entries.
 CREATE FUNCTION trg_append_only() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -961,6 +1020,7 @@ BEGIN
     RETURN NULL;
 END $$;
 
+-- Refuses deleting memberships, membership roles and settings; they are ended or changed instead.
 CREATE FUNCTION trg_no_delete() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -981,6 +1041,7 @@ CREATE TRIGGER trg_no_delete BEFORE DELETE ON membership_roles
 CREATE TRIGGER trg_no_delete BEFORE DELETE ON settings
     FOR EACH ROW EXECUTE FUNCTION trg_no_delete();
 
+-- Puts a periodic reservation back to active once its last unpaid repeat is paid.
 CREATE FUNCTION trg_overdue_cleared() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -997,6 +1058,7 @@ END $$;
 CREATE TRIGGER trg_overdue_cleared AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_overdue_cleared();
 
+-- Records when a periodic reservation's status last changed; the grace period counts from there.
 CREATE FUNCTION trg_status_changed_at() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1011,6 +1073,8 @@ END $$;
 CREATE TRIGGER trg_status_changed_at BEFORE INSERT OR UPDATE ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_status_changed_at();
 
+-- Lets an unpaid future repeat expire only after its periodic reservation has been overdue for the whole
+-- grace period.
 CREATE FUNCTION trg_repeat_expiry() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1030,6 +1094,7 @@ END $$;
 CREATE TRIGGER trg_repeat_expiry BEFORE UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_repeat_expiry();
 
+-- When an overdue repeat expires, ends its periodic reservation and expires its other unpaid repeats.
 CREATE FUNCTION trg_expiry_ends_periodic() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1050,6 +1115,8 @@ END $$;
 CREATE TRIGGER trg_expiry_ends_periodic AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_expiry_ends_periodic();
 
+-- Writes every insert, update and delete of the tracked tables to the change history, with the old and new
+-- values and who did it.
 CREATE FUNCTION trg_change_history() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -1134,6 +1201,8 @@ CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON company_ro
 CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON company_role_permissions
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_company_role', 'id_company_permission');
 
+-- Works out a single's token cost from the space's rate and keeps the cost and its split unchanged unless
+-- the time changes.
 CREATE FUNCTION trg_single_cost() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -1163,6 +1232,7 @@ CREATE TRIGGER trg_single_cost BEFORE INSERT OR UPDATE OF starts_at, ends_at, to
     bought_part ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_single_cost();
 
+-- At commit, checks every touched single has spent exactly the tokens its status requires.
 CREATE FUNCTION trg_single_tokens_paid() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1180,6 +1250,7 @@ CREATE CONSTRAINT TRIGGER single_tokens_paid AFTER INSERT OR UPDATE OF status,
 CREATE CONSTRAINT TRIGGER single_tokens_paid AFTER INSERT ON token_balance_entries
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_single_tokens_paid();
 
+-- Lets a single become completed only after it has ended.
 CREATE FUNCTION trg_single_finished() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1194,6 +1265,8 @@ END $$;
 CREATE TRIGGER trg_single_finished BEFORE UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_single_finished();
 
+-- Keeps a subscription's start, client, tier and currency unchanged, and makes sure its payment method
+-- belongs to the same client.
 CREATE FUNCTION trg_subscription_kept() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1213,6 +1286,7 @@ END $$;
 CREATE TRIGGER trg_subscription_kept BEFORE INSERT OR UPDATE ON subscriptions
     FOR EACH ROW EXECUTE FUNCTION trg_subscription_kept();
 
+-- Sets a door access token to expire after the access token lifetime and lets it only be revoked, once.
 CREATE FUNCTION trg_access_token_lifetime() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1234,6 +1308,8 @@ END $$;
 CREATE TRIGGER trg_access_token_lifetime BEFORE INSERT OR UPDATE ON access_tokens
     FOR EACH ROW EXECUTE FUNCTION trg_access_token_lifetime();
 
+-- Sets a one-time code's expiry from its purpose (verification or password reset) and lets it be used only
+-- once.
 CREATE FUNCTION trg_code_lifetime() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -1258,6 +1334,7 @@ END $$;
 CREATE TRIGGER trg_code_lifetime BEFORE INSERT OR UPDATE ON one_time_codes
     FOR EACH ROW EXECUTE FUNCTION trg_code_lifetime();
 
+-- Makes sure a group member is a current member of the group's company.
 CREATE FUNCTION trg_group_member_in_company() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1276,6 +1353,7 @@ CREATE TRIGGER trg_group_member_in_company BEFORE INSERT OR UPDATE OF id_user_gr
     ON group_memberships
     FOR EACH ROW EXECUTE FUNCTION trg_group_member_in_company();
 
+-- Refuses inviting someone who is already a current member of the company.
 CREATE FUNCTION trg_invitation_not_member() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1290,6 +1368,7 @@ END $$;
 CREATE TRIGGER trg_invitation_not_member BEFORE INSERT ON invitations
     FOR EACH ROW EXECUTE FUNCTION trg_invitation_not_member();
 
+-- Lets a setting change only its value and description, never its code.
 CREATE FUNCTION trg_setting_kept() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1304,6 +1383,7 @@ CREATE TRIGGER trg_setting_kept BEFORE UPDATE ON settings
 CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON settings
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('code');
 
+-- Gives the system admin role every staff permission, including any permission added later.
 CREATE FUNCTION trg_admin_gets_permission() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1324,6 +1404,7 @@ CREATE TRIGGER trg_admin_gets_permission AFTER INSERT ON staff_permissions
 CREATE TRIGGER trg_admin_gets_permission AFTER INSERT OR UPDATE OF name ON staff_roles
     FOR EACH ROW WHEN (NEW.name = 'system admin') EXECUTE FUNCTION trg_admin_gets_permission();
 
+-- At commit, refuses taking any staff permission away from the system admin role.
 CREATE FUNCTION trg_admin_keeps_permissions() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -1341,6 +1422,8 @@ END $$;
 CREATE CONSTRAINT TRIGGER admin_keeps_permissions AFTER UPDATE OR DELETE ON staff_role_permissions
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_admin_keeps_permissions();
 
+-- At commit, makes sure repeats are still created further ahead than the grace period, so an unpaid repeat
+-- expires before it starts.
 CREATE FUNCTION trg_lead_longer_than_grace() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN

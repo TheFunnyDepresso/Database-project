@@ -1,5 +1,7 @@
 BEGIN TRANSACTION;
 
+-- Books one single for a client after taking the locks and checking every rule, paying from allowance first
+-- and then bought tokens. The shared core of every booking.
 CREATE FUNCTION make_single_booking(p_id_client bigint, p_id_membership bigint,
     p_id_reservation_request bigint,
                                     p_id_space bigint, p_starts_at timestamptz, p_ends_at timestamptz)
@@ -40,6 +42,7 @@ BEGIN
     RETURN v_id_single;
 END $$;
 
+-- Books a space for a user or, with the right permission, for their company.
 CREATE PROCEDURE book_single(p_token text, p_id_company bigint, p_id_space bigint, p_starts_at timestamptz,
                              p_ends_at timestamptz, INOUT p_id_single_reservation bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -52,6 +55,8 @@ BEGIN
         p_id_space, p_starts_at, p_ends_at);
 END $$;
 
+-- Finds a single the user may change or cancel, locks what it needs and, when asked, checks the change
+-- deadline.
 CREATE FUNCTION single_for_client_action(p_id_user_account bigint, p_id_single bigint, p_deadline boolean)
 RETURNS single_reservations
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
@@ -75,6 +80,7 @@ BEGIN
     RETURN v_single;
 END $$;
 
+-- Moves a confirmed single to another time until shortly before it starts, working out the cost again.
 CREATE PROCEDURE change_single(p_token text, p_id_single_reservation bigint, p_starts_at timestamptz,
                                p_ends_at timestamptz)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -114,6 +120,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Cancels a single until shortly before it starts and gives the tokens and allowance back.
 CREATE PROCEDURE cancel_single(p_token text, p_id_single_reservation bigint, p_reason text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -129,6 +136,7 @@ BEGIN
     WHERE id_single_reservation = p_id_single_reservation;
 END $$;
 
+-- Lets staff cancel a single at any time, with everything given back.
 CREATE PROCEDURE staff_cancel_single(p_token text, p_id_single_reservation bigint, p_reason text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -151,6 +159,8 @@ BEGIN
     WHERE id_single_reservation = p_id_single_reservation;
 END $$;
 
+-- Creates a weekly booking and books and pays every repeat inside the lead time at once; refused when they
+-- can't all be paid.
 CREATE PROCEDURE create_periodic(p_token text, p_id_company bigint, p_id_space bigint, p_weekday integer,
                                  p_start_time time, p_end_time time, p_starts_on date, p_ends_on date,
                                  INOUT p_id_periodic_reservation bigint DEFAULT NULL)
@@ -189,6 +199,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Ends a weekly booking now, or from a later date; repeats after the end are cancelled with a full return.
 CREATE PROCEDURE end_periodic(p_token text, p_id_periodic_reservation bigint, p_ends_on date DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -226,6 +237,8 @@ BEGIN
       AND (starts_at AT TIME ZONE space_time_zone(id_space))::date > v_end;
 END $$;
 
+-- Pays an unpaid repeat that hasn't started yet; the weekly booking is back to active once nothing is
+-- unpaid.
 CREATE PROCEDURE pay_overdue_repeat(p_token text, p_id_single_reservation bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -255,6 +268,8 @@ BEGIN
     END IF;
 END $$;
 
+-- Grants or rejects a member's request. A granted reservation request books for the company; a granted
+-- access request gives access to the company booking.
 CREATE PROCEDURE decide_request(p_token text, p_id_request bigint, p_grant boolean,
     p_message text DEFAULT NULL,
                                 INOUT p_id_created bigint DEFAULT NULL)
@@ -298,6 +313,8 @@ BEGIN
     END IF;
 END $$;
 
+-- Checks that a user may give access to a reservation and returns the membership they act through, if it is
+-- a company booking.
 CREATE FUNCTION may_give_access(p_id_user_account bigint, p_id_reservation bigint) RETURNS bigint
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -314,6 +331,7 @@ BEGIN
     RETURN current_membership(p_id_user_account, v_company);
 END $$;
 
+-- Lets a user, a guest or a company group into a reservation for a time inside it.
 CREATE PROCEDURE grant_access(p_token text, p_id_reservation bigint, p_id_receiver_user_account bigint,
                               p_id_user_group bigint, p_starts_at timestamptz, p_ends_at timestamptz,
                               INOUT p_id_access_grant bigint DEFAULT NULL)
@@ -339,6 +357,7 @@ BEGIN
     RETURNING id_access_grant INTO p_id_access_grant;
 END $$;
 
+-- Takes back an access grant from now on.
 CREATE PROCEDURE revoke_access(p_token text, p_id_access_grant bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -350,6 +369,7 @@ BEGIN
     WHERE id_access_grant = p_id_access_grant AND revoked_at IS NULL;
 END $$;
 
+-- Gives a user a short-lived token to open doors.
 CREATE PROCEDURE issue_access_token(p_token text, INOUT p_access_token text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -360,6 +380,7 @@ BEGIN
     VALUES (v_user, token_hash(p_access_token), now(), now() + setting('access_token_lifetime'));
 END $$;
 
+-- Gives a staff member a short-lived token to open doors in buildings they may enter.
 CREATE PROCEDURE issue_staff_access_token(p_token text, INOUT p_access_token text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -377,6 +398,8 @@ BEGIN
     VALUES (v_staff, token_hash(p_access_token), now(), now() + setting('access_token_lifetime'));
 END $$;
 
+-- Called by a door: checks the access token, the right to be in the space and its capacity, and logs the
+-- entry or exit.
 CREATE PROCEDURE log_entry(p_access_token text, p_id_space bigint, p_direction entry_direction,
                            INOUT p_id_entry_log bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$

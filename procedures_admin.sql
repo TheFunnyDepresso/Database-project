@@ -1,5 +1,6 @@
 BEGIN TRANSACTION;
 
+-- Refuses a date in the past; staff changes take effect today or later.
 CREATE FUNCTION require_today_or_later(p_on date) RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -8,6 +9,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Adds a building with its time zone.
 CREATE PROCEDURE add_building(p_token text, p_name text, p_address text, p_time_zone text, p_description text,
                               INOUT p_id_building bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -17,6 +19,7 @@ BEGIN
     VALUES (p_name, p_address, p_time_zone, p_description) RETURNING id_building INTO p_id_building;
 END $$;
 
+-- Changes a building's name, address and description, and its time zone if there are no bookings ahead.
 CREATE PROCEDURE change_building(p_token text, p_id_building bigint, p_name text, p_address text,
                                  p_description text, p_time_zone text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -27,6 +30,7 @@ BEGIN
     WHERE id_building = p_id_building;
 END $$;
 
+-- Adds a floor to a building.
 CREATE PROCEDURE add_floor(p_token text, p_id_building bigint, p_floor_number integer,
                            INOUT p_id_floor bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -36,6 +40,7 @@ BEGIN
     RETURNING id_floor INTO p_id_floor;
 END $$;
 
+-- Adds a room on a floor.
 CREATE PROCEDURE add_room(p_token text, p_id_floor bigint, p_room_number text,
     INOUT p_id_room bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -46,6 +51,7 @@ BEGIN
         p_room_number) RETURNING id_room INTO p_id_room;
 END $$;
 
+-- Adds a kind of space, such as a meeting room or a desk.
 CREATE PROCEDURE add_space_type(p_token text, p_name text, p_description text,
                                 INOUT p_id_space_type bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -55,6 +61,7 @@ BEGIN
     RETURNING id_space_type INTO p_id_space_type;
 END $$;
 
+-- Stops a space type from being used for new spaces from a date.
 CREATE PROCEDURE retire_space_type(p_token text, p_id_space_type bigint, p_on date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -63,6 +70,7 @@ BEGIN
     UPDATE space_types SET retired_on = p_on WHERE id_space_type = p_id_space_type;
 END $$;
 
+-- Adds a bookable space to a room with its first token cost per minute.
 CREATE PROCEDURE add_space(p_token text, p_id_room bigint, p_id_space_type bigint, p_name text,
     p_capacity integer,
                            p_tokens_per_minute integer, INOUT p_id_space bigint DEFAULT NULL)
@@ -81,6 +89,7 @@ BEGIN
     VALUES (p_id_space, p_tokens_per_minute, current_date);
 END $$;
 
+-- Changes a space's name, capacity and description.
 CREATE PROCEDURE change_space(p_token text, p_id_space bigint, p_name text, p_capacity integer,
     p_description text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -91,6 +100,8 @@ BEGIN
         description = p_description WHERE id_space = p_id_space;
 END $$;
 
+-- Takes a building, floor, room or space out of use from a date, cancelling the bookings that fall after it
+-- and ending the weekly bookings on it.
 CREATE PROCEDURE retire_place(p_token text, p_kind text, p_id bigint, p_on date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -128,6 +139,8 @@ BEGIN
     PERFORM end_retired_periodics(v_spaces);
 END $$;
 
+-- Sets a building's opening hours for one weekday from a date, and cancels the bookings that fall outside
+-- the new hours.
 CREATE PROCEDURE set_opening_hours(p_token text, p_id_building bigint, p_weekday integer, p_opens_at time,
                                    p_closes_at time, p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -148,6 +161,7 @@ BEGIN
     PERFORM cancel_broken_singles(v_staff, v_spaces, 'booking_within_hours', 'opening hours changed');
 END $$;
 
+-- Closes a building for a day; bookings that day are cancelled with a full return.
 CREATE PROCEDURE add_closed_day(p_token text, p_id_building bigint, p_closed_on date, p_reason text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -156,6 +170,7 @@ BEGIN
     INSERT INTO closed_days (id_building, closed_on, reason) VALUES (p_id_building, p_closed_on, p_reason);
 END $$;
 
+-- Marks a space out of order for a time or until further notice, cancelling the bookings it hits.
 CREATE PROCEDURE mark_out_of_order(p_token text, p_id_space bigint, p_starts_at timestamptz,
     p_ends_at timestamptz,
                                    p_reason text, INOUT p_id_out_of_order_period bigint DEFAULT NULL)
@@ -169,6 +184,7 @@ BEGIN
     RETURNING id_out_of_order_period INTO p_id_out_of_order_period;
 END $$;
 
+-- Ends an out-of-order period, now or at a later time.
 CREATE PROCEDURE end_out_of_order(p_token text, p_id_out_of_order_period bigint,
     p_ends_at timestamptz DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -189,6 +205,7 @@ BEGIN
     WHERE id_out_of_order_period = p_id_out_of_order_period;
 END $$;
 
+-- Sets what a space costs per minute from a date; bookings already made keep their cost.
 CREATE PROCEDURE set_space_token_cost(p_token text, p_id_space bigint, p_tokens_per_minute integer,
     p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -200,6 +217,7 @@ BEGIN
     ON CONFLICT (id_space, valid_from) DO UPDATE SET tokens_per_minute = EXCLUDED.tokens_per_minute;
 END $$;
 
+-- Sets a tier's price in a currency from a date.
 CREATE PROCEDURE set_tier_price(p_token text, p_id_tier bigint, p_id_currency character(3), p_price numeric,
                                 p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -211,6 +229,7 @@ BEGIN
     ON CONFLICT (id_tier, id_currency, valid_from) DO UPDATE SET price = EXCLUDED.price;
 END $$;
 
+-- Sets the price of a token in a currency from a date.
 CREATE PROCEDURE set_token_price(p_token text, p_id_currency character(3), p_price numeric, p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -220,6 +239,7 @@ BEGIN
     ON CONFLICT (id_currency, valid_from) DO UPDATE SET price = EXCLUDED.price;
 END $$;
 
+-- Sets how many allowance tokens a tier gives per period from a date.
 CREATE PROCEDURE set_tier_allowance(p_token text, p_id_tier bigint, p_tokens integer, p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -229,6 +249,7 @@ BEGIN
     ON CONFLICT (id_tier, valid_from) DO UPDATE SET tokens = EXCLUDED.tokens;
 END $$;
 
+-- Adds a subscription tier at a position, with its allowance and a price in every currency.
 CREATE PROCEDURE add_tier(p_token text, p_name text, p_position integer, p_tokens integer, p_prices jsonb,
                           INOUT p_id_tier bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -243,6 +264,7 @@ BEGIN
     SET CONSTRAINTS uq_tier_position IMMEDIATE;
 END $$;
 
+-- Stops new subscriptions on a tier from a date; running ones carry on.
 CREATE PROCEDURE retire_tier(p_token text, p_id_tier bigint, p_on date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -251,6 +273,7 @@ BEGIN
     UPDATE tiers SET retired_on = p_on WHERE id_tier = p_id_tier;
 END $$;
 
+-- Adds a currency with its token price and a price for every tier.
 CREATE PROCEDURE add_currency(p_token text, p_id_currency character(3), p_token_price numeric,
     p_tier_prices jsonb)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -263,6 +286,7 @@ BEGIN
     SELECT key::bigint, p_id_currency, value::numeric, current_date FROM jsonb_each_text(p_tier_prices);
 END $$;
 
+-- Stops a currency from being used for anything new from a date.
 CREATE PROCEDURE retire_currency(p_token text, p_id_currency character(3), p_on date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -271,6 +295,7 @@ BEGIN
     UPDATE currencies SET retired_on = p_on WHERE id_currency = p_id_currency;
 END $$;
 
+-- Adds a staff member with a hashed password.
 CREATE PROCEDURE add_staff_member(p_token text, p_name text, p_email text, p_contact_data text,
                                   p_bank_account_number bytea, p_password text, p_employed_from date,
                                   INOUT p_id_staff_member bigint DEFAULT NULL)
@@ -286,6 +311,7 @@ BEGIN
     RETURNING id_staff_member INTO p_id_staff_member;
 END $$;
 
+-- Gives a staff member a role, in one building or everywhere, from now or a later time.
 CREATE PROCEDURE assign_staff_role(p_token text, p_id_staff_member bigint, p_id_staff_role bigint,
                                    p_id_building bigint, p_starts_at timestamptz DEFAULT NULL,
                                    INOUT p_id_staff_role_assignment bigint DEFAULT NULL)
@@ -297,6 +323,7 @@ BEGIN
     RETURNING id_staff_role_assignment INTO p_id_staff_role_assignment;
 END $$;
 
+-- Ends a staff member's role assignment now or later.
 CREATE PROCEDURE end_staff_role(p_token text, p_id_staff_role_assignment bigint,
     p_ends_at timestamptz DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -309,6 +336,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Sets a staff member's last day and ends their roles after it.
 CREATE PROCEDURE end_employment(p_token text, p_id_staff_member bigint, p_employed_until date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -320,6 +348,7 @@ BEGIN
     UPDATE staff_members SET employed_until = p_employed_until WHERE id_staff_member = p_id_staff_member;
 END $$;
 
+-- Records a payment to a staff member, keeping a copy of their bank account.
 CREATE PROCEDURE add_staff_payment(p_token text, p_id_staff_member bigint, p_amount numeric,
                                    p_id_currency character(3), p_paid_on date,
                                    INOUT p_id_staff_payment bigint DEFAULT NULL)
@@ -332,6 +361,7 @@ BEGIN
     RETURNING id_staff_payment INTO p_id_staff_payment;
 END $$;
 
+-- Changes a floor's number.
 CREATE PROCEDURE change_floor(p_token text, p_id_floor bigint, p_floor_number integer)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -340,6 +370,7 @@ BEGIN
     UPDATE floors SET floor_number = p_floor_number WHERE id_floor = p_id_floor;
 END $$;
 
+-- Changes a room's number.
 CREATE PROCEDURE change_room(p_token text, p_id_room bigint, p_room_number text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -349,6 +380,7 @@ BEGIN
     UPDATE rooms SET room_number = p_room_number WHERE id_room = p_id_room;
 END $$;
 
+-- Sets where a floor, room or space sits on the building plan, and the outline image of a floor or room.
 CREATE PROCEDURE set_layout(p_token text, p_kind text, p_id bigint, p_center_x numeric, p_center_y numeric,
                             p_outline_url text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -385,6 +417,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Renames a space type and changes its description.
 CREATE PROCEDURE change_space_type(p_token text, p_id_space_type bigint, p_name text, p_description text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -392,6 +425,7 @@ BEGIN
     UPDATE space_types SET name = p_name, description = p_description WHERE id_space_type = p_id_space_type;
 END $$;
 
+-- Removes a closed day that hasn't happened yet.
 CREATE PROCEDURE remove_closed_day(p_token text, p_id_building bigint, p_closed_on date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -406,6 +440,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Refuses when there was no planned value to remove.
 CREATE FUNCTION require_removed(p_found boolean) RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -414,6 +449,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Removes a space token cost that hasn't started yet.
 CREATE PROCEDURE remove_planned_space_token_cost(p_token text, p_id_space bigint, p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -422,6 +458,7 @@ BEGIN
     PERFORM require_removed(FOUND);
 END $$;
 
+-- Removes a tier price that hasn't started yet.
 CREATE PROCEDURE remove_planned_tier_price(p_token text, p_id_tier bigint, p_id_currency character(3),
                                            p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -432,6 +469,7 @@ BEGIN
     PERFORM require_removed(FOUND);
 END $$;
 
+-- Removes a token price that hasn't started yet.
 CREATE PROCEDURE remove_planned_token_price(p_token text, p_id_currency character(3), p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -440,6 +478,7 @@ BEGIN
     PERFORM require_removed(FOUND);
 END $$;
 
+-- Removes a tier allowance that hasn't started yet.
 CREATE PROCEDURE remove_planned_tier_allowance(p_token text, p_id_tier bigint, p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -448,6 +487,7 @@ BEGIN
     PERFORM require_removed(FOUND);
 END $$;
 
+-- Removes opening hours that haven't started yet.
 CREATE PROCEDURE remove_planned_opening_hours(p_token text, p_id_building bigint, p_weekday integer,
                                               p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -458,6 +498,7 @@ BEGIN
     PERFORM require_removed(FOUND);
 END $$;
 
+-- Renames a tier and moves it to another position in the list.
 CREATE PROCEDURE change_tier_details(p_token text, p_id_tier bigint, p_name text, p_position integer)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -474,6 +515,7 @@ BEGIN
     SET CONSTRAINTS uq_tier_position IMMEDIATE;
 END $$;
 
+-- Changes a staff member's details: name, email, contact data, bank account and payroll info.
 CREATE PROCEDURE change_staff_member(p_token text, p_id_staff_member bigint, p_name text, p_email text,
                                      p_contact_data text, p_bank_account_number bytea, p_payroll_info text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -484,6 +526,7 @@ BEGIN
     WHERE id_staff_member = p_id_staff_member;
 END $$;
 
+-- Adds a staff role, optionally inheriting another role's permissions.
 CREATE PROCEDURE add_staff_role(p_token text, p_name text, p_id_inherits_from_staff_role bigint,
                                 INOUT p_id_staff_role bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -493,6 +536,7 @@ BEGIN
     RETURNING id_staff_role INTO p_id_staff_role;
 END $$;
 
+-- Renames a staff role or changes what it inherits; system admin keeps its name.
 CREATE PROCEDURE change_staff_role(p_token text, p_id_staff_role bigint, p_name text,
                                    p_id_inherits_from_staff_role bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -505,6 +549,7 @@ BEGIN
     WHERE id_staff_role = p_id_staff_role;
 END $$;
 
+-- Gives a staff permission to a role or takes it away; system admin always keeps everything.
 CREATE PROCEDURE set_staff_role_permission(p_token text, p_id_staff_role bigint, p_code text,
     p_granted boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -528,6 +573,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Adds a company role, optionally inheriting another role's permissions.
 CREATE PROCEDURE add_company_role(p_token text, p_name text, p_id_inherits_from_company_role bigint,
                                   INOUT p_id_company_role bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -538,6 +584,7 @@ BEGIN
     RETURNING id_company_role INTO p_id_company_role;
 END $$;
 
+-- Renames a company role or changes what it inherits; owner and employee keep their names.
 CREATE PROCEDURE change_company_role(p_token text, p_id_company_role bigint, p_name text,
                                      p_id_inherits_from_company_role bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -552,6 +599,7 @@ BEGIN
     WHERE id_company_role = p_id_company_role;
 END $$;
 
+-- Gives a company permission to a company role or takes it away.
 CREATE PROCEDURE set_company_role_permission(p_token text, p_id_company_role bigint, p_code text,
     p_granted boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -571,6 +619,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Ends every subscription still running on a retired tier or currency at the end of its paid period.
 CREATE PROCEDURE end_grandfathered_subscriptions(p_token text, p_id_tier bigint, p_id_currency character(3),
                                                  INOUT p_ended integer DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -612,6 +661,8 @@ BEGIN
     END LOOP;
 END $$;
 
+-- Does the blocking itself: marks the client blocked, cancels their bookings without a return, ends what is
+-- running and logs them out.
 CREATE FUNCTION block_client_now(p_id_staff_member bigint, p_id_client bigint, p_cause text) RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -647,6 +698,8 @@ BEGIN
     END IF;
 END $$;
 
+-- Returns the client to block plus every company that would be left with only blocked owners, so they are
+-- blocked too.
 CREATE FUNCTION clients_to_block(p_id_client bigint) RETURNS bigint[]
 LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT ARRAY[p_id_client] || coalesce(array_agg(c.id_client ORDER BY c.id_client), '{}')
@@ -663,6 +716,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
                         AND membership_role_at(m.id_membership, now()) = owner_role());
 $$;
 
+-- Blocks a user or company at once, together with the companies they are the last unblocked owner of.
 CREATE PROCEDURE block_client(p_token text, p_id_client bigint, p_cause text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -683,6 +737,7 @@ BEGIN
     END LOOP;
 END $$;
 
+-- Unblocks a user or company; nothing that was cancelled comes back.
 CREATE PROCEDURE unblock_client(p_token text, p_id_client bigint, p_cause text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -701,6 +756,7 @@ BEGIN
     VALUES (v_staff, p_id_client, 'unblock', p_cause);
 END $$;
 
+-- Gives a company a new owner when all its owners are blocked; the old owners become employees.
 CREATE PROCEDURE reassign_company_owner(p_token text, p_id_company bigint, p_id_new_owner_membership bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -727,6 +783,7 @@ BEGIN
     VALUES (p_id_new_owner_membership, company_role('owner'), v_staff, now());
 END $$;
 
+-- Changes a setting's value.
 CREATE PROCEDURE set_setting(p_token text, p_code text, p_value interval)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN

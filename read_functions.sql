@@ -1,5 +1,6 @@
 BEGIN TRANSACTION;
 
+-- Returns the client whose data a user is looking at: their own, or a company they are a current member of.
 CREATE FUNCTION viewed_client(p_id_user_account bigint, p_id_company bigint) RETURNS bigint
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -12,6 +13,7 @@ BEGIN
     RETURN (SELECT id_client FROM companies WHERE id_company = p_id_company);
 END $$;
 
+-- Lists the singles of the user or of their company, newest first.
 CREATE FUNCTION my_reservations(p_token text, p_id_company bigint DEFAULT NULL)
 RETURNS TABLE (id_single_reservation bigint, id_reservation bigint, id_periodic_reservation bigint,
                id_space bigint, space_name text, starts_at timestamptz, ends_at timestamptz,
@@ -29,6 +31,7 @@ BEGIN
     ORDER BY s.starts_at DESC, s.id_single_reservation;
 END $$;
 
+-- Shows a client's token balance, tier, allowance left and when the period and subscription end.
 CREATE FUNCTION my_balance(p_token text, p_id_company bigint DEFAULT NULL)
 RETURNS TABLE (token_balance integer, tier text, allowance_left integer, period_ends_at timestamptz,
                subscription_ends_at timestamptz)
@@ -48,6 +51,7 @@ BEGIN
     WHERE c.id_client = v_client;
 END $$;
 
+-- Lists a company's current members with their roles and account status.
 CREATE FUNCTION member_rows(p_id_company bigint)
 RETURNS TABLE (id_membership bigint, id_user_account bigint, username text, full_name text, role text,
                joined_on date, account_status text)
@@ -60,6 +64,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     ORDER BY u.username;
 $$;
 
+-- Lists the current members of a company the user belongs to.
 CREATE FUNCTION company_members(p_token text, p_id_company bigint)
 RETURNS TABLE (id_membership bigint, id_user_account bigint, username text, full_name text, role text,
                joined_on date)
@@ -71,6 +76,7 @@ BEGIN
     FROM member_rows(p_id_company) m;
 END $$;
 
+-- Lists the spaces of a building that are free for a whole time, with what they cost.
 CREATE FUNCTION find_free_spaces(p_token text, p_id_building bigint, p_starts_at timestamptz,
     p_ends_at timestamptz)
 RETURNS TABLE (id_space bigint, space_name text, space_type text, capacity integer, token_cost integer)
@@ -84,6 +90,7 @@ BEGIN
     ORDER BY s.id_space;
 END $$;
 
+-- Lists every payment of a client with what it pays for and its invoice.
 CREATE FUNCTION payments_of(p_id_client bigint)
 RETURNS TABLE (id_payment bigint, amount numeric, id_currency character(3), status text,
                due_on date, paid_on date, pays_for text, token_count integer,
@@ -107,6 +114,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     ORDER BY p.due_on DESC, p.id_payment DESC;
 $$;
 
+-- Lists a client's pending payments that are past their due date.
 CREATE FUNCTION unpaid_payments_of(p_id_client bigint)
 RETURNS TABLE (id_payment bigint, amount numeric, id_currency character(3), due_on date,
                pays_for text)
@@ -117,6 +125,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     ORDER BY p.due_on, p.id_payment;
 $$;
 
+-- Lists the overdue payments of the user or of their company.
 CREATE FUNCTION my_unpaid_payments(p_token text, p_id_company bigint DEFAULT NULL)
 RETURNS TABLE (id_payment bigint, amount numeric, id_currency character(3), due_on date, pays_for text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -125,6 +134,7 @@ BEGIN
                                                                'balance.view'));
 END $$;
 
+-- Lets staff list any client's overdue payments.
 CREATE FUNCTION client_unpaid_payments(p_token text, p_id_client bigint)
 RETURNS TABLE (id_payment bigint, amount numeric, id_currency character(3), due_on date, pays_for text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -133,6 +143,7 @@ BEGIN
     RETURN QUERY SELECT * FROM unpaid_payments_of(p_id_client);
 END $$;
 
+-- Lists the buildings in use. Public, no login needed.
 CREATE FUNCTION list_buildings()
 RETURNS TABLE (id_building bigint, name text, address text, time_zone text, description text,
                retired_on date)
@@ -144,6 +155,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ORDER BY b.name;
 $$;
 
+-- Lists a building's floors, rooms and spaces with their positions and token costs. Public.
 CREATE FUNCTION building_layout(p_id_building bigint)
 RETURNS TABLE (id_floor bigint, floor_number integer, floor_outline text, floor_x numeric,
                floor_y numeric, id_room bigint, room_number text, room_outline text,
@@ -169,6 +181,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ORDER BY f.floor_number, r.room_number, s.name;
 $$;
 
+-- Lists the kinds of spaces in use. Public.
 CREATE FUNCTION list_space_types()
 RETURNS TABLE (id_space_type bigint, name text, description text, retired_on date)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -178,6 +191,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ORDER BY t.name;
 $$;
 
+-- Lists a building's opening hours on a date, today by default. Public.
 CREATE FUNCTION opening_hours_of(p_id_building bigint, p_on date DEFAULT NULL)
 RETURNS TABLE (weekday smallint, opens_at time, closes_at time, valid_from date)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -188,6 +202,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ORDER BY o.weekday, o.valid_from DESC;
 $$;
 
+-- Lists the days a building will be closed. Public.
 CREATE FUNCTION closed_days_of(p_id_building bigint)
 RETURNS TABLE (closed_on date, reason text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -197,6 +212,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ORDER BY d.closed_on;
 $$;
 
+-- Lists a building's spaces that are or will be out of order. Public.
 CREATE FUNCTION out_of_order_spaces(p_id_building bigint)
 RETURNS TABLE (id_out_of_order_period bigint, id_space bigint, space_name text,
                starts_at timestamptz, ends_at timestamptz, reason text)
@@ -209,6 +225,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ORDER BY o.starts_at, o.id_space;
 $$;
 
+-- Lists the subscription tiers with today's prices and allowances. Public.
 CREATE FUNCTION list_tiers()
 RETURNS TABLE (id_tier bigint, name text, tier_position integer, retired_on date, tokens integer,
                id_currency character(3), price numeric)
@@ -222,6 +239,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ORDER BY t.position, c.id_currency;
 $$;
 
+-- Lists the currencies with today's token price. Public.
 CREATE FUNCTION list_currencies()
 RETURNS TABLE (id_currency character(3), retired_on date, token_price numeric)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -230,6 +248,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ORDER BY c.id_currency;
 $$;
 
+-- Lists the company roles with what they inherit and their permissions. Public.
 CREATE FUNCTION list_company_roles()
 RETURNS TABLE (id_company_role bigint, name text, id_inherits_from_company_role bigint,
                own_permissions text[], all_permissions text[])
@@ -244,6 +263,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ORDER BY r.id_company_role;
 $$;
 
+-- Shows the user's own account and token balance.
 CREATE FUNCTION my_profile(p_token text)
 RETURNS TABLE (id_user_account bigint, id_client bigint, username text, full_name text,
                email text, phone_number text, status text, created_at timestamptz,
@@ -259,6 +279,7 @@ BEGIN
     WHERE u.id_user_account = v_user;
 END $$;
 
+-- Lists the companies the user is a member of, with their role in each.
 CREATE FUNCTION my_companies(p_token text)
 RETURNS TABLE (id_company bigint, name text, status text, id_membership bigint, role text,
                joined_on date)
@@ -275,6 +296,7 @@ BEGIN
     ORDER BY c.name;
 END $$;
 
+-- Lists the invitations waiting for the user's answer.
 CREATE FUNCTION my_invitations(p_token text)
 RETURNS TABLE (id_invitation bigint, id_company bigint, company_name text, role text,
                sender_username text, sent_at timestamptz)
@@ -292,6 +314,7 @@ BEGIN
     ORDER BY i.sent_at DESC;
 END $$;
 
+-- Lists every invitation a company has sent.
 CREATE FUNCTION company_invitations(p_token text, p_id_company bigint)
 RETURNS TABLE (id_invitation bigint, id_recipient_user_account bigint, recipient_username text,
                recipient_full_name text, role text, status text, sent_at timestamptz,
@@ -308,6 +331,7 @@ BEGIN
     ORDER BY i.sent_at DESC;
 END $$;
 
+-- Lists the subscriptions of the user or their company, with the current period's allowance.
 CREATE FUNCTION my_subscriptions(p_token text, p_id_company bigint DEFAULT NULL)
 RETURNS TABLE (id_subscription bigint, id_tier bigint, tier text, id_currency character(3),
                starts_at timestamptz, ends_at timestamptz, end_reason text,
@@ -330,6 +354,7 @@ BEGIN
     ORDER BY s.starts_at DESC;
 END $$;
 
+-- Lists the weekly bookings of the user or their company.
 CREATE FUNCTION my_periodic_reservations(p_token text, p_id_company bigint DEFAULT NULL)
 RETURNS TABLE (id_periodic_reservation bigint, id_reservation bigint, id_space bigint,
                space_name text, weekday smallint, start_time time, end_time time,
@@ -347,6 +372,7 @@ BEGIN
     ORDER BY p.starts_on DESC, p.id_periodic_reservation;
 END $$;
 
+-- Lists every payment of the user or their company.
 CREATE FUNCTION my_payments(p_token text, p_id_company bigint DEFAULT NULL)
 RETURNS TABLE (id_payment bigint, amount numeric, id_currency character(3), status text,
                due_on date, paid_on date, pays_for text, token_count integer,
@@ -357,6 +383,7 @@ BEGIN
                                                          p_id_company, 'balance.view'));
 END $$;
 
+-- Lists the saved cards of the user or their company.
 CREATE FUNCTION my_payment_methods(p_token text, p_id_company bigint DEFAULT NULL)
 RETURNS TABLE (id_payment_method bigint, provider_reference text, card_last4 text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -371,6 +398,7 @@ BEGIN
     ORDER BY m.id_payment_method;
 END $$;
 
+-- Lists the invoices of the user or their company.
 CREATE FUNCTION my_invoices(p_token text, p_id_company bigint DEFAULT NULL)
 RETURNS TABLE (id_invoice bigint, invoice_number text, issued_at timestamptz,
                billing_data_copy text, id_payment bigint, amount numeric,
@@ -388,6 +416,7 @@ BEGIN
     ORDER BY i.issued_at DESC, p.id_payment;
 END $$;
 
+-- Returns requests with their company, asker, space and times, for the request ids given.
 CREATE FUNCTION request_rows(p_ids bigint[])
 RETURNS TABLE (id_request bigint, id_company bigint, company_name text,
                id_asker_user_account bigint, asker_username text, kind text, id_space bigint,
@@ -409,6 +438,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     WHERE q.id_request = ANY (p_ids);
 $$;
 
+-- Lists the requests the user has made and their answers.
 CREATE FUNCTION my_requests(p_token text)
 RETURNS TABLE (id_request bigint, id_company bigint, company_name text,
                id_asker_user_account bigint, asker_username text, kind text, id_space bigint,
@@ -425,6 +455,7 @@ BEGIN
     ORDER BY q.id_request DESC;
 END $$;
 
+-- Lists a company's requests for the members who decide them, pending ones by default.
 CREATE FUNCTION company_requests(p_token text, p_id_company bigint, p_status text DEFAULT 'pending')
 RETURNS TABLE (id_request bigint, id_company bigint, company_name text,
                id_asker_user_account bigint, asker_username text, kind text, id_space bigint,
@@ -442,6 +473,7 @@ BEGIN
     ORDER BY q.id_request DESC;
 END $$;
 
+-- Lists a company's groups and who is in them.
 CREATE FUNCTION company_groups(p_token text, p_id_company bigint)
 RETURNS TABLE (id_user_group bigint, group_name text, created_on date,
                id_group_membership bigint, id_user_account bigint, username text,
@@ -461,6 +493,7 @@ BEGIN
     ORDER BY g.name, u.username;
 END $$;
 
+-- Returns the status of a reservation's single or periodic part.
 CREATE FUNCTION reservation_status(p_id_reservation bigint) RETURNS text
 LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT coalesce((SELECT s.status::text FROM single_reservations s
@@ -469,6 +502,8 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
                      WHERE p.id_reservation = p_id_reservation));
 $$;
 
+-- Tells whether an access grant still lets anyone in: not revoked, not over, and with a confirmed booking
+-- inside it.
 CREATE FUNCTION grant_usable(p_id_access_grant bigint) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT EXISTS (
@@ -483,6 +518,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
           AND s.ends_at > now() AND g.ends_at > now());
 $$;
 
+-- Lists who has been given access to a reservation and whether each grant still works.
 CREATE FUNCTION reservation_access(p_token text, p_id_reservation bigint)
 RETURNS TABLE (id_access_grant bigint, id_receiver_user_account bigint,
                receiver_username text, id_user_group bigint, group_name text,
@@ -502,6 +538,7 @@ BEGIN
     ORDER BY a.starts_at, a.id_access_grant;
 END $$;
 
+-- Lists the places the user can get into thanks to access grants.
 CREATE FUNCTION my_access(p_token text)
 RETURNS TABLE (id_access_grant bigint, id_space bigint, space_name text, id_building bigint,
                building_name text, starts_at timestamptz, ends_at timestamptz)
@@ -524,6 +561,7 @@ BEGIN
     ORDER BY a.starts_at, a.id_access_grant;
 END $$;
 
+-- Lists staff members, or one of them, with their current and future roles.
 CREATE FUNCTION staff_rows(p_id_staff_member bigint)
 RETURNS TABLE (id_staff_member bigint, name text, email text, contact_data text,
                employed_from date, employed_until date, id_staff_role_assignment bigint,
@@ -542,6 +580,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     ORDER BY m.name, m.id_staff_member, a.starts_at;
 $$;
 
+-- Shows a staff member their own details and roles.
 CREATE FUNCTION staff_profile(p_token text)
 RETURNS TABLE (id_staff_member bigint, name text, email text, contact_data text,
                employed_from date, employed_until date, id_staff_role_assignment bigint,
@@ -552,6 +591,7 @@ BEGIN
     RETURN QUERY SELECT * FROM staff_rows(start_staff_session(p_token));
 END $$;
 
+-- Lists every staff member with their roles, for staff managers.
 CREATE FUNCTION list_staff(p_token text)
 RETURNS TABLE (id_staff_member bigint, name text, email text, contact_data text,
                employed_from date, employed_until date, id_staff_role_assignment bigint,
@@ -563,6 +603,7 @@ BEGIN
     RETURN QUERY SELECT * FROM staff_rows(NULL);
 END $$;
 
+-- Lists the payments made to a staff member.
 CREATE FUNCTION list_staff_payments(p_token text, p_id_staff_member bigint)
 RETURNS TABLE (id_staff_payment bigint, amount numeric, id_currency character(3), paid_on date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -575,6 +616,7 @@ BEGIN
     ORDER BY p.paid_on DESC, p.id_staff_payment DESC;
 END $$;
 
+-- Lists the staff roles with what they inherit and their permissions.
 CREATE FUNCTION list_staff_roles(p_token text)
 RETURNS TABLE (id_staff_role bigint, name text, id_inherits_from_staff_role bigint,
                own_permissions text[], all_permissions text[])
@@ -592,6 +634,7 @@ BEGIN
     ORDER BY r.id_staff_role;
 END $$;
 
+-- Lists every staff permission code.
 CREATE FUNCTION list_staff_permissions(p_token text)
 RETURNS TABLE (id_staff_permission bigint, code text, description text,
                is_building_level boolean)
@@ -604,6 +647,7 @@ BEGIN
     ORDER BY p.code;
 END $$;
 
+-- Lists every company permission code.
 CREATE FUNCTION list_company_permissions(p_token text)
 RETURNS TABLE (id_company_permission bigint, code text, description text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -615,6 +659,7 @@ BEGIN
     ORDER BY p.code;
 END $$;
 
+-- Lists the settings and their values.
 CREATE FUNCTION list_settings(p_token text)
 RETURNS TABLE (code text, value interval, description text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -626,6 +671,8 @@ BEGIN
     ORDER BY s.code;
 END $$;
 
+-- Lists the prices, allowances, token costs and opening hours that start later, so staff can check or
+-- remove them.
 CREATE FUNCTION planned_changes(p_token text)
 RETURNS TABLE (kind text, id_building bigint, id_space bigint, id_tier bigint,
                id_currency character(3), weekday smallint, valid_from date, value text)
@@ -658,6 +705,7 @@ BEGIN
     ORDER BY 7, 1;
 END $$;
 
+-- Lets staff search users and companies by name, username or email.
 CREATE FUNCTION find_clients(p_token text, p_search text)
 RETURNS TABLE (id_client bigint, kind text, id_user_account bigint, id_company bigint,
                name text, email text, status text, token_balance integer)
@@ -690,6 +738,7 @@ BEGIN
     LIMIT 50;
 END $$;
 
+-- Lets staff list a client's payments, to issue invoices.
 CREATE FUNCTION client_payments(p_token text, p_id_client bigint)
 RETURNS TABLE (id_payment bigint, amount numeric, id_currency character(3), status text,
                due_on date, paid_on date, pays_for text, token_count integer,
@@ -700,6 +749,7 @@ BEGIN
     RETURN QUERY SELECT * FROM payments_of(p_id_client);
 END $$;
 
+-- Lets staff see a company's members, to pick a new owner when all owners are blocked.
 CREATE FUNCTION staff_company_members(p_token text, p_id_company bigint)
 RETURNS TABLE (id_membership bigint, id_user_account bigint, username text, full_name text,
                role text, joined_on date, account_status text)
@@ -709,6 +759,7 @@ BEGIN
     RETURN QUERY SELECT * FROM member_rows(p_id_company);
 END $$;
 
+-- Lists a building's singles in a time range, for staff who may cancel them.
 CREATE FUNCTION building_reservations(p_token text, p_id_building bigint,
                                       p_from timestamptz, p_to timestamptz)
 RETURNS TABLE (id_single_reservation bigint, id_reservation bigint,
@@ -732,6 +783,7 @@ BEGIN
     ORDER BY s.starts_at, sp.name;
 END $$;
 
+-- Lists who went in and out of a building's spaces in a time range.
 CREATE FUNCTION entry_log(p_token text, p_id_building bigint, p_from timestamptz,
                           p_to timestamptz)
 RETURNS TABLE (id_entry_log bigint, occurred_at timestamptz, direction text, id_space bigint,
@@ -752,6 +804,7 @@ BEGIN
     ORDER BY e.occurred_at, e.id_entry_log;
 END $$;
 
+-- Lists the change history of one table, or one record, with secrets left out.
 CREATE FUNCTION change_history_of(p_token text, p_table text, p_key jsonb DEFAULT NULL,
                                   p_limit integer DEFAULT 100)
 RETURNS TABLE (id_change_history_entry bigint, changed_at timestamptz, changed_table text,

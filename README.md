@@ -1,6 +1,6 @@
 # Coworking database
 
-A PostgreSQL 16 database for a coworking business: buildings and spaces, individual and company clients, subscriptions, tokens, single and weekly reservations, access grants, door entries, staff, invoices and scheduled jobs. All business rules live in the database (constraints, triggers and procedures). The backend only calls the procedures and read functions documented in [docs/](docs/README.md).
+A PostgreSQL 16 database for a coworking business: buildings and spaces, individual and company clients, subscriptions, tokens, single and weekly reservations, access grants, door entries, staff, invoices and scheduled jobs. All business rules live in the database (constraints, triggers and procedures). The backend only calls the procedures and read functions documented in [docs/](docs/README.md). Every function and procedure has a short comment above it saying what it does, and [docs/design.md](docs/design.md) explains why each group exists.
 
 Status: implementation steps 1 to 19 are done. Still to come: step 20 (seed data), step 21 (data dictionary) and step 22 (sample data and performance checks).
 
@@ -273,5 +273,5 @@ find /backups -name 'coworking_*.dump.gpg' -mtime +7 -delete
 | indexes.sql | Lookup indexes |
 | grants.sql | Rights of the backend and the check of every role's rights |
 | jobs_schedule.sql | pg_cron schedule (optional) |
-| docs/ | Backend reference: every procedure, read function and job, errors, permissions |
+| docs/ | Backend reference: every procedure, read function and job, errors, permissions, and why the functions exist (design.md) |
 | tests/ | Test files, their expected errors and the runner |

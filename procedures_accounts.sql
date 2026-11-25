@@ -1,5 +1,7 @@
 BEGIN TRANSACTION;
 
+-- Signs a new user up: creates their client and an unverified account with a hashed password, and returns
+-- the email verification code to send.
 CREATE PROCEDURE register_user(p_username text, p_full_name text, p_email text, p_phone_number text,
                                p_password text, INOUT p_id_user_account bigint DEFAULT NULL,
                                INOUT p_code text DEFAULT NULL)
@@ -21,6 +23,7 @@ BEGIN
             now() + setting('verification_code_lifetime'));
 END $$;
 
+-- Sends a fresh verification code to an unverified account; older codes stop working.
 CREATE PROCEDURE request_verification_code(p_email text, INOUT p_code text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -38,6 +41,7 @@ BEGIN
         now() + setting('verification_code_lifetime'));
 END $$;
 
+-- Activates an account when the newest verification code is right. Five wrong tries lock the code.
 CREATE PROCEDURE verify_email(p_email text, p_code text, INOUT p_verified boolean DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -49,6 +53,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Makes a password reset code for an active account, to be emailed by the backend.
 CREATE PROCEDURE request_password_reset(p_email text, INOUT p_code text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -65,6 +70,7 @@ BEGIN
     VALUES (v_id, 'password_reset', crypt(p_code, gen_salt('bf')), now() + setting('reset_code_lifetime'));
 END $$;
 
+-- Sets a new password when the reset code is right, and logs the user out everywhere.
 CREATE PROCEDURE reset_password(p_email text, p_code text, p_new_password text,
     INOUT p_reset boolean DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -83,6 +89,7 @@ BEGIN
     END IF;
 END $$;
 
+-- Checks a username and password and starts a user session, returning its token.
 CREATE PROCEDURE log_in(p_username text, p_password text, INOUT p_token text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -100,12 +107,14 @@ BEGIN
     VALUES (v_user.id_user_account, token_hash(p_token), now(), now() + setting('user_session_lifetime'));
 END $$;
 
+-- Ends the user session the token belongs to.
 CREATE PROCEDURE log_out(p_token text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     UPDATE user_sessions SET revoked_at = now() WHERE token_hash = token_hash(p_token) AND revoked_at IS NULL;
 END $$;
 
+-- Lets a user change their full name and phone number.
 CREATE PROCEDURE change_profile(p_token text, p_full_name text, p_phone_number text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -115,6 +124,7 @@ BEGIN
         phone_number = p_phone_number WHERE id_user_account = v_user;
 END $$;
 
+-- Changes a user's password after checking the old one, and ends their other sessions.
 CREATE PROCEDURE change_password(p_token text, p_old_password text, p_new_password text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -133,6 +143,7 @@ BEGIN
     WHERE id_user_account = v_user AND revoked_at IS NULL AND token_hash <> token_hash(p_token);
 END $$;
 
+-- Checks an employed staff member's email and password and starts a staff session.
 CREATE PROCEDURE staff_log_in(p_email text, p_password text, INOUT p_token text DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -150,6 +161,7 @@ BEGIN
     VALUES (v_staff.id_staff_member, token_hash(p_token), now(), now() + setting('staff_session_lifetime'));
 END $$;
 
+-- Ends the staff session the token belongs to.
 CREATE PROCEDURE staff_log_out(p_token text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -157,6 +169,7 @@ BEGIN
         AND revoked_at IS NULL;
 END $$;
 
+-- Changes a staff member's own password and ends their other sessions.
 CREATE PROCEDURE change_staff_password(p_token text, p_old_password text, p_new_password text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE

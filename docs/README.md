@@ -4,6 +4,7 @@ Everything the backend can run lives in the database as procedures (run with `CA
 
 | File | What it covers |
 | --- | --- |
+| [design.md](design.md) | Why the functions exist: the ideas and reasons behind each group |
 | [accounts.md](accounts.md) | Registration, email verification, password reset, log-in and log-out for users and staff |
 | [companies.md](companies.md) | Companies, members, roles, groups, requests and their decisions |
 | [billing.md](billing.md) | Payment methods, tokens, subscriptions, payment results, invoices |
