@@ -86,7 +86,8 @@ CREATE TABLE company_role_permissions(
     id_company_permission bigint not null,
     PRIMARY KEY (id_company_role, id_company_permission),
     FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role) ON DELETE RESTRICT,
-    FOREIGN KEY (id_company_permission) REFERENCES company_permissions(id_company_permission) ON DELETE RESTRICT
+    FOREIGN KEY (id_company_permission)
+        REFERENCES company_permissions(id_company_permission) ON DELETE RESTRICT
 );
 
 CREATE TABLE memberships(
@@ -99,7 +100,8 @@ CREATE TABLE memberships(
     PRIMARY KEY (id_membership),
     CONSTRAINT chk_membership_order CHECK (removed_on >= joined_on),
     CONSTRAINT chk_membership_removed_by CHECK (removed_on IS NOT NULL OR id_removed_by_user_account IS NULL),
-    CONSTRAINT excl_membership_period EXCLUDE USING gist (id_user_account WITH =, id_company WITH =, daterange(joined_on, removed_on, '[)') WITH &&),
+    CONSTRAINT excl_membership_period EXCLUDE USING gist (id_user_account WITH =, id_company WITH =,
+        daterange(joined_on, removed_on, '[)') WITH &&),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT,
     FOREIGN KEY (id_company) REFERENCES companies(id_company) ON DELETE RESTRICT,
     FOREIGN KEY (id_removed_by_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
@@ -114,7 +116,8 @@ CREATE TABLE membership_roles(
     effective_at timestamptz not null default now(),
     PRIMARY KEY (id_membership_role),
     UNIQUE (id_membership, effective_at),
-    CONSTRAINT chk_membership_role_made_by_one CHECK (num_nonnulls(id_made_by_user_account, id_made_by_staff_member) = 1),
+    CONSTRAINT chk_membership_role_made_by_one CHECK (num_nonnulls(id_made_by_user_account,
+        id_made_by_staff_member) = 1),
     FOREIGN KEY (id_membership) REFERENCES memberships(id_membership) ON DELETE RESTRICT,
     FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role) ON DELETE RESTRICT,
     FOREIGN KEY (id_made_by_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
@@ -187,11 +190,13 @@ CREATE TABLE one_time_codes(
     used_at timestamptz,
     failed_attempts integer not null default 0 check (failed_attempts BETWEEN 0 AND 5),
     PRIMARY KEY (id_one_time_code),
-    CONSTRAINT chk_one_time_code_order CHECK (expires_at > sent_at AND used_at >= sent_at AND used_at <= expires_at),
+    CONSTRAINT chk_one_time_code_order CHECK (expires_at > sent_at AND used_at >= sent_at
+        AND used_at <= expires_at),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
 );
 
 CREATE UNIQUE INDEX uq_user_account_email ON user_accounts (lower(btrim(email)));
-CREATE UNIQUE INDEX uq_invitation_pending ON invitations (id_company, id_recipient_user_account) WHERE status = 'pending';
+CREATE UNIQUE INDEX uq_invitation_pending ON invitations (id_company,
+    id_recipient_user_account) WHERE status = 'pending';
 
 COMMIT;

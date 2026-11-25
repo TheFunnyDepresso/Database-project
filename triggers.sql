@@ -1,7 +1,5 @@
 BEGIN TRANSACTION;
 
--- subtypes
-
 CREATE FUNCTION trg_one_subtype_per_client() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
@@ -16,7 +14,8 @@ END $$;
 
 CREATE CONSTRAINT TRIGGER one_subtype_per_client AFTER INSERT ON clients
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_client();
-CREATE CONSTRAINT TRIGGER one_subtype_per_client AFTER INSERT OR UPDATE OF id_client OR DELETE ON user_accounts
+CREATE CONSTRAINT TRIGGER one_subtype_per_client AFTER INSERT OR UPDATE OF id_client
+    OR DELETE ON user_accounts
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_client();
 CREATE CONSTRAINT TRIGGER one_subtype_per_client AFTER INSERT OR UPDATE OF id_client OR DELETE ON companies
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_client();
@@ -63,8 +62,6 @@ CREATE CONSTRAINT TRIGGER one_subtype_per_request
     AFTER INSERT OR UPDATE OF id_request OR DELETE ON access_requests
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_request();
 
--- invoices
-
 CREATE FUNCTION trg_invoice_has_items() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
@@ -81,8 +78,6 @@ CREATE CONSTRAINT TRIGGER invoice_has_items AFTER INSERT ON invoices
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_invoice_has_items();
 CREATE CONSTRAINT TRIGGER invoice_has_items AFTER UPDATE OF id_invoice OR DELETE ON invoice_items
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_invoice_has_items();
-
--- company owner
 
 CREATE FUNCTION trg_owner_from_company() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -118,7 +113,8 @@ BEGIN
     END IF;
     PERFORM check_company_owner(m.id_company) FROM memberships m WHERE m.id_membership = v_id_membership;
     IF TG_OP = 'UPDATE' AND NEW.id_membership <> OLD.id_membership THEN
-        PERFORM check_company_owner(m.id_company) FROM memberships m WHERE m.id_membership = OLD.id_membership;
+        PERFORM check_company_owner(m.id_company) FROM memberships m
+            WHERE m.id_membership = OLD.id_membership;
     END IF;
     RETURN NULL;
 END $$;
@@ -131,8 +127,6 @@ CREATE CONSTRAINT TRIGGER one_owner_per_company
 CREATE CONSTRAINT TRIGGER one_owner_per_company
     AFTER INSERT OR UPDATE OF id_membership, id_company_role, effective_at OR DELETE ON membership_roles
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_owner_from_membership_role();
-
--- system admin
 
 CREATE FUNCTION trg_system_admin_from_role() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -171,8 +165,6 @@ CREATE CONSTRAINT TRIGGER one_system_admin
     AFTER UPDATE OF employed_from, employed_until OR DELETE ON staff_members
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_system_admin_from_staff_member();
 
--- currency and tier prices
-
 CREATE FUNCTION trg_currency_has_prices() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
@@ -206,8 +198,6 @@ CREATE CONSTRAINT TRIGGER tier_has_prices AFTER INSERT OR UPDATE OF retired_on O
 CREATE CONSTRAINT TRIGGER tier_has_prices AFTER UPDATE OF id_currency, id_tier OR DELETE ON tier_prices
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_tier_has_prices();
 
--- 1 subscriptions start now
-
 CREATE FUNCTION trg_subscription_start() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
@@ -222,8 +212,6 @@ END $$;
 CREATE TRIGGER trg_subscription_start BEFORE INSERT ON subscriptions
     FOR EACH ROW EXECUTE FUNCTION trg_subscription_start();
 
--- 2 periods on the subscription's grid
-
 CREATE FUNCTION trg_period_grid() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -234,7 +222,8 @@ BEGIN
     SELECT * INTO v_pay FROM payments WHERE id_payment = NEW.id_payment;
     IF NOT on_period_grid(v_sub.starts_at, v_sub.period_length, NEW.starts_at) THEN
         PERFORM raise_rule('period_on_grid',
-            format('period %s is not on the 30-day grid of subscription %s', NEW.starts_at, NEW.id_subscription));
+            format('period %s is not on the 30-day grid of subscription %s', NEW.starts_at,
+                NEW.id_subscription));
     END IF;
     IF NOT EXISTS (SELECT 1 FROM subscription_periods WHERE id_subscription = NEW.id_subscription)
        AND NEW.starts_at <> v_sub.starts_at THEN
@@ -250,8 +239,6 @@ END $$;
 
 CREATE TRIGGER trg_period_grid BEFORE INSERT ON subscription_periods
     FOR EACH ROW EXECUTE FUNCTION trg_period_grid();
-
--- 4 time zones
 
 CREATE FUNCTION trg_check_time_zone() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -277,8 +264,6 @@ END $$;
 
 CREATE TRIGGER trg_check_time_zone BEFORE INSERT OR UPDATE OF time_zone ON buildings
     FOR EACH ROW EXECUTE FUNCTION trg_check_time_zone();
-
--- 5 no role cycles
 
 CREATE FUNCTION trg_no_company_role_cycle() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -306,7 +291,8 @@ BEGIN
             SELECT r.id_inherits_from_staff_role FROM staff_roles r JOIN up ON r.id_staff_role = up.id
             WHERE r.id_inherits_from_staff_role IS NOT NULL
         ) SELECT 1 FROM up WHERE id = NEW.id_staff_role) THEN
-        PERFORM raise_rule('no_role_cycle', format('staff role %s would inherit from itself', NEW.id_staff_role));
+        PERFORM raise_rule('no_role_cycle', format('staff role %s would inherit from itself',
+            NEW.id_staff_role));
     END IF;
     RETURN NEW;
 END $$;
@@ -315,8 +301,6 @@ CREATE TRIGGER trg_no_role_cycle BEFORE INSERT OR UPDATE OF id_inherits_from_com
     FOR EACH ROW EXECUTE FUNCTION trg_no_company_role_cycle();
 CREATE TRIGGER trg_no_role_cycle BEFORE INSERT OR UPDATE OF id_inherits_from_staff_role ON staff_roles
     FOR EACH ROW EXECUTE FUNCTION trg_no_staff_role_cycle();
-
--- 6 status transitions
 
 CREATE FUNCTION trg_status_transition() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -375,8 +359,6 @@ CREATE TRIGGER trg_status_transition BEFORE INSERT OR UPDATE OF status ON single
 CREATE TRIGGER trg_status_transition BEFORE INSERT OR UPDATE OF status ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_status_transition();
 
--- 7 booking path
-
 CREATE FUNCTION trg_booking_path() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -389,7 +371,8 @@ BEGIN
         RETURN NEW;
     END IF;
     IF num_nonnulls(NEW.id_reservation_request, NEW.id_made_by_membership) <> 1 THEN
-        PERFORM raise_rule('booking_path', 'a company booking needs exactly one of a request or a membership');
+        PERFORM raise_rule('booking_path',
+            'a company booking needs exactly one of a request or a membership');
     END IF;
     IF NEW.id_reservation_request IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM reservation_requests rr JOIN requests q ON q.id_request = rr.id_request
@@ -398,7 +381,8 @@ BEGIN
         PERFORM raise_rule('booking_path', 'the reservation request is not granted for this company');
     END IF;
     IF NEW.id_made_by_membership IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM memberships m WHERE m.id_membership = NEW.id_made_by_membership AND m.id_company = v_company) THEN
+        SELECT 1 FROM memberships m WHERE m.id_membership = NEW.id_made_by_membership
+            AND m.id_company = v_company) THEN
         PERFORM raise_rule('booking_path', 'the membership belongs to another company');
     END IF;
     RETURN NEW;
@@ -411,8 +395,10 @@ CREATE FUNCTION trg_reservation_kept() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
     IF (NEW.id_client, NEW.id_reservation_request, NEW.id_made_by_membership, NEW.created_at)
-       IS DISTINCT FROM (OLD.id_client, OLD.id_reservation_request, OLD.id_made_by_membership, OLD.created_at) THEN
-        PERFORM raise_rule('reservation_kept', 'a reservation keeps its client, booking path and creation time');
+       IS DISTINCT FROM (OLD.id_client, OLD.id_reservation_request, OLD.id_made_by_membership,
+           OLD.created_at) THEN
+        PERFORM raise_rule('reservation_kept',
+            'a reservation keeps its client, booking path and creation time');
     END IF;
     RETURN NEW;
 END $$;
@@ -427,7 +413,8 @@ DECLARE
 BEGIN
     SELECT * INTO v_res FROM reservations WHERE id_reservation = NEW.id_reservation;
     IF TG_TABLE_NAME = 'single_reservations' AND NEW.id_periodic_reservation IS NOT NULL THEN
-        IF NOT EXISTS (SELECT 1 FROM periodic_reservations p JOIN reservations rp ON rp.id_reservation = p.id_reservation
+        IF NOT EXISTS (SELECT 1 FROM periodic_reservations p
+            JOIN reservations rp ON rp.id_reservation = p.id_reservation
                        WHERE p.id_periodic_reservation = NEW.id_periodic_reservation
                          AND rp.id_made_by_membership IS NOT DISTINCT FROM v_res.id_made_by_membership
                          AND v_res.id_reservation_request IS NULL) THEN
@@ -446,8 +433,6 @@ CREATE TRIGGER trg_booking_member BEFORE INSERT ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_booking_member();
 CREATE TRIGGER trg_booking_member BEFORE INSERT ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_booking_member();
-
--- 8 repeats match their periodic reservation
 
 CREATE FUNCTION trg_repeat_match() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -478,7 +463,8 @@ BEGIN
           AND extract(isodow FROM t.ls) = p.weekday
           AND t.ls::time = p.start_time AND t.le::time = p.end_time AND t.le::date = t.ls::date
           AND t.ls::date >= p.starts_on AND (p.ends_on IS NULL OR t.ls::date <= p.ends_on)) THEN
-        PERFORM raise_rule('repeat_match', 'a repeat falls on a weekday, time and date of its periodic reservation');
+        PERFORM raise_rule('repeat_match',
+            'a repeat falls on a weekday, time and date of its periodic reservation');
     END IF;
     IF EXISTS (SELECT 1 FROM periodic_reservations
                WHERE id_periodic_reservation = NEW.id_periodic_reservation AND status = 'ended') THEN
@@ -487,7 +473,8 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE TRIGGER trg_repeat_match BEFORE INSERT OR UPDATE OF starts_at, ends_at, id_periodic_reservation ON single_reservations
+CREATE TRIGGER trg_repeat_match BEFORE INSERT OR UPDATE OF starts_at, ends_at,
+    id_periodic_reservation ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_repeat_match();
 
 CREATE FUNCTION trg_request_space() RETURNS trigger
@@ -509,8 +496,6 @@ CREATE TRIGGER trg_request_space BEFORE INSERT OR UPDATE OF id_space ON single_r
 CREATE TRIGGER trg_request_space BEFORE INSERT OR UPDATE OF id_space ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_request_space();
 
--- 9 grant source
-
 CREATE FUNCTION trg_grant_source() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -522,12 +507,14 @@ BEGIN
     IF v_company IS NULL THEN
         IF NEW.id_access_request IS NOT NULL OR NEW.id_given_by_membership IS NOT NULL
             OR NEW.id_user_group IS NOT NULL THEN
-            PERFORM raise_rule('grant_source', 'a grant on an individual reservation has no source and no group');
+            PERFORM raise_rule('grant_source',
+                'a grant on an individual reservation has no source and no group');
         END IF;
         RETURN NEW;
     END IF;
     IF num_nonnulls(NEW.id_access_request, NEW.id_given_by_membership) <> 1 THEN
-        PERFORM raise_rule('grant_source', 'a company grant needs exactly one of an access request or a member');
+        PERFORM raise_rule('grant_source',
+            'a company grant needs exactly one of an access request or a member');
     END IF;
     IF NEW.id_access_request IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM access_requests a JOIN requests q ON q.id_request = a.id_request
@@ -545,7 +532,8 @@ BEGIN
         PERFORM raise_rule('grant_source', 'the giving member is not current or may not grant access');
     END IF;
     IF NEW.id_user_group IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM user_groups g WHERE g.id_user_group = NEW.id_user_group AND g.id_company = v_company) THEN
+        SELECT 1 FROM user_groups g WHERE g.id_user_group = NEW.id_user_group
+            AND g.id_company = v_company) THEN
         PERFORM raise_rule('grant_source', 'the user group belongs to another company');
     END IF;
     RETURN NEW;
@@ -553,8 +541,6 @@ END $$;
 
 CREATE TRIGGER trg_grant_source BEFORE INSERT ON access_grants
     FOR EACH ROW EXECUTE FUNCTION trg_grant_source();
-
--- 10 booking check
 
 CREATE FUNCTION trg_booking_check_single() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -592,7 +578,8 @@ BEGIN
                      CASE WHEN TG_OP = 'UPDATE' THEN NEW.id_periodic_reservation END
                  AND p.weekday = NEW.weekday
                  AND p.start_time < NEW.end_time AND p.end_time > NEW.start_time
-                 AND daterange(p.starts_on, p.ends_on, '[]') && daterange(NEW.starts_on, NEW.ends_on, '[]')) THEN
+                 AND daterange(p.starts_on, p.ends_on, '[]') && daterange(NEW.starts_on, NEW.ends_on,
+                     '[]')) THEN
         PERFORM raise_rule('no_booking_overlap',
             format('space %s already has a periodic reservation then', v_space));
     END IF;
@@ -616,12 +603,11 @@ END $$;
 CREATE TRIGGER trg_booking_check BEFORE INSERT OR UPDATE OF starts_at, ends_at ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_booking_check_single();
 CREATE TRIGGER trg_booking_check
-    BEFORE INSERT OR UPDATE OF start_time, end_time, weekday, starts_on, ends_on, status ON periodic_reservations
+    BEFORE INSERT OR UPDATE OF start_time, end_time, weekday, starts_on, ends_on,
+        status ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_booking_check_periodic();
 CREATE TRIGGER trg_booking_check BEFORE UPDATE OF status ON requests
     FOR EACH ROW EXECUTE FUNCTION trg_booking_check_request();
-
--- 11 out of order and closed days cancel clashing singles
 
 CREATE FUNCTION trg_space_unavailable() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -648,8 +634,6 @@ CREATE TRIGGER trg_space_unavailable AFTER INSERT OR UPDATE ON out_of_order_peri
     FOR EACH ROW EXECUTE FUNCTION trg_space_unavailable();
 CREATE TRIGGER trg_space_unavailable AFTER INSERT OR UPDATE ON closed_days
     FOR EACH ROW EXECUTE FUNCTION trg_space_unavailable();
-
--- 12 and 13 allowance and returns
 
 CREATE FUNCTION trg_allowance() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -680,7 +664,8 @@ BEGIN
     END IF;
     SELECT coalesce(sum(token_change), 0) INTO v_spent FROM token_balance_entries
     WHERE id_single_reservation = NEW.id_single_reservation;
-    IF NEW.bought_part > 0 AND v_spent = -NEW.bought_part AND NEW.cancel_reason IS DISTINCT FROM 'client blocked' THEN
+    IF NEW.bought_part > 0 AND v_spent = -NEW.bought_part
+        AND NEW.cancel_reason IS DISTINCT FROM 'client blocked' THEN
         INSERT INTO token_balance_entries (id_single_reservation, token_change)
         VALUES (NEW.id_single_reservation, NEW.bought_part);
     END IF;
@@ -691,12 +676,11 @@ BEGIN
     RETURN NULL;
 END $$;
 
-CREATE TRIGGER trg_allowance AFTER INSERT OR UPDATE OF status, starts_at, allowance_part ON single_reservations
+CREATE TRIGGER trg_allowance AFTER INSERT OR UPDATE OF status, starts_at,
+    allowance_part ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_allowance();
 CREATE TRIGGER trg_cancel_return AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_cancel_return();
-
--- 3 payment results
 
 CREATE FUNCTION trg_payment_result() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -712,7 +696,8 @@ BEGIN
             FROM token_purchases WHERE id_token_purchase = NEW.id_token_purchase;
     ELSIF NEW.status = 'paid' AND NEW.id_subscription IS NOT NULL THEN
         SELECT * INTO v_sub FROM subscriptions WHERE id_subscription = NEW.id_subscription;
-        INSERT INTO subscription_periods (id_subscription, id_payment, starts_at, allowance_left, price_charged)
+        INSERT INTO subscription_periods (id_subscription, id_payment, starts_at, allowance_left,
+            price_charged)
         VALUES (NEW.id_subscription, NEW.id_payment, NEW.period_starts_at,
                 tier_allowance(v_sub.id_tier, NEW.period_starts_at::date),
                 NEW.amount);
@@ -727,8 +712,6 @@ END $$;
 CREATE TRIGGER trg_payment_result AFTER UPDATE OF status ON payments
     FOR EACH ROW EXECUTE FUNCTION trg_payment_result();
 
--- 14 and 15 token entries and the balance
-
 CREATE FUNCTION trg_token_entry_amount() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -740,10 +723,12 @@ BEGIN
             FROM token_purchases WHERE id_token_purchase = NEW.id_token_purchase)
            OR NOT EXISTS (SELECT 1 FROM payments WHERE id_token_purchase = NEW.id_token_purchase
                AND status = 'paid') THEN
-            PERFORM raise_rule('token_entry_amount', 'a purchase adds its token count once its payment is paid');
+            PERFORM raise_rule('token_entry_amount',
+                'a purchase adds its token count once its payment is paid');
         END IF;
     ELSE
-        SELECT * INTO v_single FROM single_reservations WHERE id_single_reservation = NEW.id_single_reservation;
+        SELECT * INTO v_single FROM single_reservations
+            WHERE id_single_reservation = NEW.id_single_reservation;
         SELECT coalesce(sum(token_change), 0) + NEW.token_change INTO v_total
         FROM token_balance_entries WHERE id_single_reservation = NEW.id_single_reservation;
         IF v_total NOT IN (0, -v_single.bought_part) THEN
@@ -761,7 +746,8 @@ BEGIN
     UPDATE clients SET token_balance = token_balance + NEW.token_change
     WHERE id_client = coalesce(
         (SELECT id_client FROM token_purchases WHERE id_token_purchase = NEW.id_token_purchase),
-        (SELECT r.id_client FROM single_reservations s JOIN reservations r ON r.id_reservation = s.id_reservation
+        (SELECT r.id_client FROM single_reservations s
+            JOIN reservations r ON r.id_reservation = s.id_reservation
          WHERE s.id_single_reservation = NEW.id_single_reservation));
     RETURN NULL;
 END $$;
@@ -770,8 +756,6 @@ CREATE TRIGGER trg_token_entry_amount BEFORE INSERT ON token_balance_entries
     FOR EACH ROW EXECUTE FUNCTION trg_token_entry_amount();
 CREATE TRIGGER trg_token_balance AFTER INSERT ON token_balance_entries
     FOR EACH ROW EXECUTE FUNCTION trg_token_balance();
-
--- 16 and 17 price snapshots
 
 CREATE FUNCTION trg_price_snapshot() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -810,8 +794,6 @@ CREATE TRIGGER trg_price_snapshot BEFORE INSERT OR UPDATE ON token_purchases
 CREATE TRIGGER trg_period_snapshot_frozen BEFORE UPDATE ON subscription_periods
     FOR EACH ROW EXECUTE FUNCTION trg_period_snapshot_frozen();
 
--- 18 and 19 payments
-
 CREATE FUNCTION trg_payment_matches_item() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -822,7 +804,8 @@ BEGIN
     IF NEW.id_token_purchase IS NOT NULL THEN
         SELECT * INTO v_purchase FROM token_purchases WHERE id_token_purchase = NEW.id_token_purchase;
         IF NEW.amount <> v_purchase.total OR NEW.id_currency <> v_purchase.id_currency THEN
-            PERFORM raise_rule('payment_matches_item', 'a token payment equals the purchase total and currency');
+            PERFORM raise_rule('payment_matches_item',
+                'a token payment equals the purchase total and currency');
         END IF;
         IF currency_retired(NEW.id_currency, current_date) THEN
             PERFORM raise_rule('currency_not_retired', format('%s is retired', NEW.id_currency));
@@ -843,7 +826,8 @@ BEGIN
     END IF;
     v_price := tier_price(v_sub.id_tier, v_sub.id_currency, NEW.period_starts_at::date);
     IF v_price IS NULL OR NEW.amount <> v_price THEN
-        PERFORM raise_rule('payment_matches_item', format('a period payment equals the tier price %s', v_price));
+        PERFORM raise_rule('payment_matches_item', format('a period payment equals the tier price %s',
+            v_price));
     END IF;
     RETURN NEW;
 END $$;
@@ -854,10 +838,12 @@ BEGIN
     IF TG_OP = 'DELETE' THEN
         PERFORM raise_rule('payment_kept', 'payments are never deleted');
     END IF;
-    IF (NEW.amount, NEW.id_currency, NEW.id_token_purchase, NEW.id_subscription, NEW.period_starts_at, NEW.due_on)
+    IF (NEW.amount, NEW.id_currency, NEW.id_token_purchase, NEW.id_subscription, NEW.period_starts_at,
+        NEW.due_on)
        IS DISTINCT FROM (OLD.amount, OLD.id_currency,
            OLD.id_token_purchase, OLD.id_subscription, OLD.period_starts_at, OLD.due_on) THEN
-        PERFORM raise_rule('payment_kept', 'only the status, payment date and provider number of a payment change');
+        PERFORM raise_rule('payment_kept',
+            'only the status, payment date and provider number of a payment change');
     END IF;
     RETURN NEW;
 END $$;
@@ -867,14 +853,13 @@ CREATE TRIGGER trg_payment_matches_item BEFORE INSERT ON payments
 CREATE TRIGGER trg_payment_update BEFORE UPDATE OR DELETE ON payments
     FOR EACH ROW EXECUTE FUNCTION trg_payment_update();
 
--- 20 and 21 dated values (prices, token costs, allowances, opening hours) and retired currencies
-
 CREATE FUNCTION trg_dated_values_frozen() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
     IF OLD.valid_from <= current_date OR (TG_OP = 'UPDATE' AND NEW.valid_from <= current_date) THEN
         PERFORM raise_rule('dated_values_frozen',
-            format('a row of %s can change only before it becomes valid; add a new one instead', TG_TABLE_NAME));
+            format('a row of %s can change only before it becomes valid; add a new one instead',
+                TG_TABLE_NAME));
     END IF;
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END $$;
@@ -909,17 +894,17 @@ CREATE TRIGGER trg_retired_currency BEFORE INSERT ON subscriptions
 CREATE TRIGGER trg_retired_currency BEFORE INSERT ON staff_payments
     FOR EACH ROW EXECUTE FUNCTION trg_retired_currency();
 
--- 22 invoices
-
 CREATE FUNCTION trg_invoice_payments() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
-    IF payment_client(NEW.id_payment) <> (SELECT id_client FROM invoices WHERE id_invoice = NEW.id_invoice) THEN
+    IF payment_client(NEW.id_payment) <> (SELECT id_client FROM invoices
+        WHERE id_invoice = NEW.id_invoice) THEN
         PERFORM raise_rule('invoice_payments', 'an invoice only holds payments of its own client');
     END IF;
     IF EXISTS (SELECT 1 FROM invoice_items i JOIN payments p ON p.id_payment = i.id_payment
                WHERE i.id_invoice = NEW.id_invoice AND i.id_invoice_item IS DISTINCT FROM NEW.id_invoice_item
-                 AND p.id_currency <> (SELECT id_currency FROM payments WHERE id_payment = NEW.id_payment)) THEN
+                 AND p.id_currency <> (SELECT id_currency FROM payments
+                     WHERE id_payment = NEW.id_payment)) THEN
         PERFORM raise_rule('invoice_payments', 'all payments on an invoice are in one currency');
     END IF;
     RETURN NEW;
@@ -969,8 +954,6 @@ CREATE TRIGGER trg_invoice_frozen BEFORE INSERT OR UPDATE OR DELETE ON invoices
 CREATE TRIGGER trg_invoice_items_frozen BEFORE INSERT OR UPDATE OR DELETE ON invoice_items
     FOR EACH ROW EXECUTE FUNCTION trg_invoice_items_frozen();
 
--- 23 and 24 rows that are kept
-
 CREATE FUNCTION trg_append_only() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
@@ -998,8 +981,6 @@ CREATE TRIGGER trg_no_delete BEFORE DELETE ON membership_roles
 CREATE TRIGGER trg_no_delete BEFORE DELETE ON settings
     FOR EACH ROW EXECUTE FUNCTION trg_no_delete();
 
--- 25 overdue cleared
-
 CREATE FUNCTION trg_overdue_cleared() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
@@ -1016,8 +997,6 @@ END $$;
 CREATE TRIGGER trg_overdue_cleared AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_overdue_cleared();
 
--- 27 status change time
-
 CREATE FUNCTION trg_status_changed_at() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
@@ -1032,12 +1011,11 @@ END $$;
 CREATE TRIGGER trg_status_changed_at BEFORE INSERT OR UPDATE ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_status_changed_at();
 
--- 28 unpaid repeats expire after the grace period
-
 CREATE FUNCTION trg_repeat_expiry() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
-    IF NEW.status = 'expired' AND OLD.status IS DISTINCT FROM 'expired' AND NEW.starts_at > now() AND NOT EXISTS (
+    IF NEW.status = 'expired' AND OLD.status IS DISTINCT FROM 'expired' AND NEW.starts_at > now()
+        AND NOT EXISTS (
         SELECT 1 FROM periodic_reservations
         WHERE id_periodic_reservation = NEW.id_periodic_reservation
           AND (status = 'ended'
@@ -1072,87 +1050,97 @@ END $$;
 CREATE TRIGGER trg_expiry_ends_periodic AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_expiry_ends_periodic();
 
--- 26 change history
-
 CREATE FUNCTION trg_change_history() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
-    v_new jsonb := to_jsonb(NEW);
+    v_old jsonb := CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END;
+    v_new jsonb := CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END;
+    v_row jsonb := coalesce(v_new, v_old);
     v_key jsonb := '{}';
     v_column text;
 BEGIN
     FOREACH v_column IN ARRAY TG_ARGV LOOP
-        v_key := v_key || jsonb_build_object(v_column, v_new -> v_column);
+        v_key := v_key || jsonb_build_object(v_column, v_row -> v_column);
     END LOOP;
-    INSERT INTO change_history_entries (id_user_account, id_staff_member, changed_table, changed_record_key,
+    INSERT INTO change_history_entries (id_user_account, id_staff_member,
+                                        changed_table, changed_record_key,
                                         old_value, new_value)
     VALUES (nullif(current_setting('app.id_user_account', true), '')::bigint,
             nullif(current_setting('app.id_staff_member', true), '')::bigint,
-            TG_TABLE_NAME, v_key,
-            CASE WHEN TG_OP = 'UPDATE' THEN to_jsonb(OLD)::text END, v_new::text);
+            TG_TABLE_NAME, v_key, v_old::text, v_new::text);
     RETURN NULL;
 END $$;
 
-
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON user_accounts
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON user_accounts
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_user_account');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON companies
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON companies
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_company');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON memberships
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON memberships
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_membership');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON membership_roles
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON membership_roles
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_membership_role');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON group_memberships
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON group_memberships
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_group_membership');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON invitations
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON invitations
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_invitation');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON requests
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON requests
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_request');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON single_reservations
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_single_reservation');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON periodic_reservations
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_periodic_reservation');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON subscriptions
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON subscriptions
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_subscription');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON payments
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON payments
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_payment');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON staff_members
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON staff_members
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_staff_member');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON staff_role_assignments
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON staff_role_assignments
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_staff_role_assignment');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON buildings
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON buildings
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_building');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON floors
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON floors
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_floor');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON rooms
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON rooms
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_room');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON spaces
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON spaces
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_space');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON space_types
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON space_types
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_space_type');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON opening_hours
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON opening_hours
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_opening_hour');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON closed_days
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON closed_days
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_building', 'closed_on');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON out_of_order_periods
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON out_of_order_periods
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_out_of_order_period');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON currencies
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON currencies
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_currency');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON tiers
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON tiers
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_tier');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON tier_prices
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON tier_prices
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_tier_price');
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON token_prices
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON token_prices
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_token_price');
-
--- 29 rules from the 2026-11-24 review
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON tier_allowances
+    FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_tier_allowance');
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON space_token_costs
+    FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_space', 'valid_from');
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON staff_roles
+    FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_staff_role');
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON staff_role_permissions
+    FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_staff_role', 'id_staff_permission');
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON company_roles
+    FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_company_role');
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON company_role_permissions
+    FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_company_role', 'id_company_permission');
 
 CREATE FUNCTION trg_single_cost() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE
     v_rate integer;
 BEGIN
-    IF TG_OP = 'UPDATE' AND (NEW.starts_at, NEW.ends_at) IS NOT DISTINCT FROM (OLD.starts_at, OLD.ends_at) THEN
+    IF TG_OP = 'UPDATE' AND (NEW.starts_at, NEW.ends_at) IS NOT DISTINCT FROM (OLD.starts_at,
+        OLD.ends_at) THEN
         IF NEW.token_cost IS DISTINCT FROM OLD.token_cost
            OR ((NEW.allowance_part, NEW.bought_part) IS DISTINCT FROM (OLD.allowance_part, OLD.bought_part)
                AND NOT (OLD.status = 'unpaid' AND NEW.status = 'confirmed')) THEN
@@ -1186,7 +1174,8 @@ BEGIN
     RETURN NULL;
 END $$;
 
-CREATE CONSTRAINT TRIGGER single_tokens_paid AFTER INSERT OR UPDATE OF status, bought_part ON single_reservations
+CREATE CONSTRAINT TRIGGER single_tokens_paid AFTER INSERT OR UPDATE OF status,
+    bought_part ON single_reservations
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_single_tokens_paid();
 CREATE CONSTRAINT TRIGGER single_tokens_paid AFTER INSERT ON token_balance_entries
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_single_tokens_paid();
@@ -1215,7 +1204,8 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM payment_methods
                    WHERE id_payment_method = NEW.id_payment_method AND id_client = NEW.id_client) THEN
-        PERFORM raise_rule('own_payment_method', 'a subscription is paid with a payment method of its own client');
+        PERFORM raise_rule('own_payment_method',
+            'a subscription is paid with a payment method of its own client');
     END IF;
     RETURN NEW;
 END $$;
@@ -1228,11 +1218,13 @@ LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.expires_at <> NEW.issued_at + setting('access_token_lifetime') THEN
-            PERFORM raise_rule('access_token_lifetime', format('an access token is valid for %s after it is issued',
+            PERFORM raise_rule('access_token_lifetime',
+                format('an access token is valid for %s after it is issued',
                 setting('access_token_lifetime')));
         END IF;
     ELSIF (NEW.id_staff_member, NEW.id_user_account, NEW.token_hash, NEW.issued_at, NEW.expires_at)
-          IS DISTINCT FROM (OLD.id_staff_member, OLD.id_user_account, OLD.token_hash, OLD.issued_at, OLD.expires_at)
+          IS DISTINCT FROM (OLD.id_staff_member, OLD.id_user_account, OLD.token_hash, OLD.issued_at,
+              OLD.expires_at)
           OR (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at) THEN
         PERFORM raise_rule('access_token_lifetime', 'an access token only gets revoked, once');
     END IF;
@@ -1257,7 +1249,8 @@ BEGIN
           IS DISTINCT FROM (OLD.id_user_account, OLD.purpose, OLD.code_hash, OLD.sent_at, OLD.expires_at)
           OR (OLD.used_at IS NOT NULL AND NEW.used_at IS DISTINCT FROM OLD.used_at)
           OR NEW.failed_attempts < OLD.failed_attempts THEN
-        PERFORM raise_rule('code_lifetime', 'a one-time code only gets used, once, and its failed tries only grow');
+        PERFORM raise_rule('code_lifetime',
+            'a one-time code only gets used, once, and its failed tries only grow');
     END IF;
     RETURN NEW;
 END $$;
@@ -1270,13 +1263,16 @@ LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM user_groups g JOIN memberships m ON m.id_company = g.id_company
                    WHERE g.id_user_group = NEW.id_user_group AND m.id_user_account = NEW.id_user_account
-                     AND m.joined_on <= NEW.starts_on AND (m.removed_on IS NULL OR m.removed_on > NEW.starts_on)) THEN
-        PERFORM raise_rule('group_member_in_company', 'a group member is a current member of the group''s company');
+                     AND m.joined_on <= NEW.starts_on
+                         AND (m.removed_on IS NULL OR m.removed_on > NEW.starts_on)) THEN
+        PERFORM raise_rule('group_member_in_company',
+            'a group member is a current member of the group''s company');
     END IF;
     RETURN NEW;
 END $$;
 
-CREATE TRIGGER trg_group_member_in_company BEFORE INSERT OR UPDATE OF id_user_group, id_user_account, starts_on
+CREATE TRIGGER trg_group_member_in_company BEFORE INSERT OR UPDATE OF id_user_group, id_user_account,
+    starts_on
     ON group_memberships
     FOR EACH ROW EXECUTE FUNCTION trg_group_member_in_company();
 
@@ -1294,8 +1290,6 @@ END $$;
 CREATE TRIGGER trg_invitation_not_member BEFORE INSERT ON invitations
     FOR EACH ROW EXECUTE FUNCTION trg_invitation_not_member();
 
--- 30 settings
-
 CREATE FUNCTION trg_setting_kept() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
@@ -1307,7 +1301,7 @@ END $$;
 
 CREATE TRIGGER trg_setting_kept BEFORE UPDATE ON settings
     FOR EACH ROW EXECUTE FUNCTION trg_setting_kept();
-CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE ON settings
+CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON settings
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('code');
 
 CREATE FUNCTION trg_admin_gets_permission() RETURNS trigger
@@ -1336,7 +1330,8 @@ BEGIN
     IF OLD.id_staff_role = system_admin_role()
        AND EXISTS (SELECT 1 FROM staff_permissions WHERE id_staff_permission = OLD.id_staff_permission)
        AND NOT EXISTS (SELECT 1 FROM staff_role_permissions
-                       WHERE id_staff_role = OLD.id_staff_role AND id_staff_permission = OLD.id_staff_permission) THEN
+                       WHERE id_staff_role = OLD.id_staff_role
+                           AND id_staff_permission = OLD.id_staff_permission) THEN
         PERFORM raise_rule('admin_has_every_permission',
             format('the system admin role keeps permission %s', OLD.id_staff_permission));
     END IF;

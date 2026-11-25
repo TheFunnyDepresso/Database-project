@@ -7,7 +7,8 @@ DECLARE
 BEGIN
     p_count := 0;
     FOR v IN
-        SELECT s.id_subscription, s.id_client, s.id_tier, s.id_currency, l.last_start + s.period_length AS next_start
+        SELECT s.id_subscription, s.id_client, s.id_tier, s.id_currency,
+            l.last_start + s.period_length AS next_start
         FROM subscriptions s
         CROSS JOIN LATERAL (SELECT max(p.starts_at) AS last_start FROM subscription_periods p
                             WHERE p.id_subscription = s.id_subscription) l
@@ -59,7 +60,8 @@ BEGIN
         LIMIT p_limit
     LOOP
         PERFORM lock_client_scope(v.id_client, ARRAY[v.id_space]);
-        PERFORM 1 FROM periodic_reservations WHERE id_periodic_reservation = v.id_periodic_reservation FOR UPDATE;
+        PERFORM 1 FROM periodic_reservations
+            WHERE id_periodic_reservation = v.id_periodic_reservation FOR UPDATE;
         UPDATE single_reservations SET status = 'expired'
         WHERE id_periodic_reservation = v.id_periodic_reservation AND status = 'unpaid';
         GET DIAGNOSTICS v_n = ROW_COUNT;
@@ -87,12 +89,14 @@ BEGIN
         LEFT JOIN LATERAL (SELECT max(s.starts_at) AS last_start FROM single_reservations s
                            WHERE s.id_periodic_reservation = p.id_periodic_reservation) l ON true
         WHERE p.status <> 'ended'
-          AND coalesce(l.last_start, p.starts_on::timestamptz) < now() + setting('repeat_lead_time') - interval '7 days'
+          AND coalesce(l.last_start,
+              p.starts_on::timestamptz) < now() + setting('repeat_lead_time') - interval '7 days'
           AND (p.ends_on IS NULL OR coalesce(l.last_start::date, p.starts_on) < p.ends_on)
         ORDER BY r.id_client, p.id_periodic_reservation
         LIMIT p_limit
     LOOP
-        p_count := p_count + create_repeats(v.id_periodic_reservation, repeats_until(v.id_periodic_reservation));
+        p_count := p_count + create_repeats(v.id_periodic_reservation,
+            repeats_until(v.id_periodic_reservation));
     END LOOP;
 END $$;
 
@@ -172,4 +176,4 @@ BEGIN
                         v_billed, v_failed, v_expired, v_created, v_ended, v_completed, v_deleted);
 END $$;
 
-COMMIT;
+COMMIT;

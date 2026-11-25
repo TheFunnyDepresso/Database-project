@@ -1,0 +1,54 @@
+ERROR:  subscription_starts_now: a subscription should start now, not at <time>
+ERROR:  whole_hour_time_zone: Asia/Kolkata is not a known time zone a whole number of hours from UTC
+ERROR:  whole_hour_time_zone: Europe/Warsw is not a known time zone a whole number of hours from UTC
+ERROR:  time_zone_frozen: building 1 has active or future reservations
+ERROR:  no_role_cycle: company role 1 would inherit from itself
+ERROR:  status_transition: a new user_accounts row starts as unverified, not active
+ERROR:  status_transition: user_accounts can't move from unverified to blocked
+ERROR:  status_transition: payments can't move from paid to pending
+ERROR:  booking_path: a company booking needs exactly one of a request or a membership
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  booking_path: an individual booking has no request and no membership
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  grant_source: a company grant needs exactly one of an access request or a member
+ERROR:  no_booking_overlap: space 1 is already booked then
+ERROR:  booking_within_hours: space 1 is not open then on <time>
+ERROR:  booking_within_hours: a booking can't cross midnight
+ERROR:  booking_within_hours: the building is closed on <time>
+ERROR:  booking_not_out_of_order: space 2 is out of order then
+ERROR:  no_booking_overlap: space 2 already has a periodic reservation then
+ERROR:  no_booking_overlap: space 2 is held by a periodic reservation then
+ERROR:  repeat_match: a repeat has the client and space of its periodic reservation
+ERROR:  duplicate key value violates unique constraint "uq_single_reservation_repeat"
+ERROR:  request_space: a booking from a reservation request uses the requested space
+ERROR:  space_kept: the space of a reservation never changes
+ERROR:  conflicting key value violates exclusion constraint "excl_single_reservation_space"
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  no_booking_overlap: space 1 is already booked then
+ERROR:  conflicting key value violates exclusion constraint "excl_subscription_period"
+ERROR:  duplicate key value violates unique constraint "uq_payment_pending_token_purchase"
+ERROR:  duplicate key value violates unique constraint "uq_payment_pending_period"
+ERROR:  null value in column "email" of relation "companies" violates not-null constraint
+ERROR:  new row for relation "companies" violates check constraint "companies_phone_number_check"
+ERROR:  new row for relation "companies" violates check constraint "companies_email_check"
+ERROR:  insert or update on table "staff_payments" violates foreign key constraint "staff_payments_id_currency_fkey"
+ERROR:  no_booking_overlap: space 2 is already booked then
+ERROR:  no_booking_overlap: space 2 is held by a periodic reservation then
+ERROR:  duplicate key value violates unique constraint "uq_payment_paid_token_purchase"
+ERROR:  repeat_expiry: single 19 can expire only after its periodic reservation is 14 days overdue
+ERROR:  status_transition: single_reservations can't move from expired to confirmed
+ERROR:  payment_matches_item: a token payment equals the purchase total and currency
+ERROR:  payment_matches_item: a period payment equals the tier price 100.00
+ERROR:  period_on_grid: <time> is not a period start of the subscription
+ERROR:  duplicate key value violates unique constraint "token_balance_entries_id_token_purchase_key"
+ERROR:  token_entry_amount: entries of single 1 must total -60 or 0
+ERROR:  price_snapshot_frozen: a token purchase never changes
+ERROR:  price_snapshot_frozen: only allowance_left of a period changes
+ERROR:  payment_kept: only the status, payment date and provider number of a payment change
+ERROR:  payment_kept: payments are never deleted
+ERROR:  dated_values_frozen: a row of token_prices can change only before it becomes valid; add a new one instead
+ERROR:  currency_not_retired: PLN is retired
+ERROR:  invoice_payments: an invoice only holds payments of its own client
+ERROR:  append_only: rows of token_balance_entries are never changed or deleted
+ERROR:  append_only: rows of change_history_entries are never changed or deleted
+ERROR:  no_delete: rows of membership_roles are never deleted

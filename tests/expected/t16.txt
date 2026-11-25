@@ -1,0 +1,50 @@
+ERROR:  single_tokens_paid: single 2 has spent 0 of its 60 bought tokens
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  single_tokens_paid: single 1 keeps 60 tokens it should have returned
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  single_cost: a single costs 1 tokens per minute of space 1
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  single_cost: space 3 has no token cost
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  single_cost_kept: the cost of a single changes only with its time
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  subscription_kept: only the end, its reason and the payment method of a subscription change
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  subscription_kept: only the end, its reason and the payment method of a subscription change
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  own_payment_method: a subscription is paid with a payment method of its own client
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  space_not_retired: space 1 is retired by <time>
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  space_not_retired: space 2 is retired by <time>
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  space_not_retired: space 2 is retired by <time>
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  booking_in_future: a booking starts in the future
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  repeat_match: a repeat falls on a weekday, time and date of its periodic reservation
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  repeat_match: a repeat falls on a weekday, time and date of its periodic reservation
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  repeat_match: a repeat keeps its periodic reservation and its time
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  repeat_match: an ended periodic reservation creates no repeats
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  repeat_match: a repeat falls on a weekday, time and date of its periodic reservation
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  single_finished: single 1 ends at <time>, so it isn't finished yet
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  access_token_lifetime: an access token is valid for 00:20:00 after it is issued
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  access_token_lifetime: an access token only gets revoked, once
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  code_lifetime: a email_verification code lasts 24:00:00
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  code_lifetime: a password_reset code lasts 00:30:00
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  code_lifetime: a one-time code only gets used, once, and its failed tries only grow
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  group_member_in_company: a group member is a current member of the group's company
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  invitation_not_member: an existing member of the company can't be invited
+ERROR:  current transaction is aborted, commands ignored until end of transaction block

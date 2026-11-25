@@ -1,16 +1,19 @@
 BEGIN TRANSACTION;
 
-CREATE PROCEDURE save_payment_method(p_token text, p_id_company bigint, p_provider_reference text, p_card_last4 text,
+CREATE PROCEDURE save_payment_method(p_token text, p_id_company bigint, p_provider_reference text,
+    p_card_last4 text,
                                      INOUT p_id_payment_method bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
     v_client bigint := acting_client(start_user_session(p_token), p_id_company, 'subscription.manage');
 BEGIN
     INSERT INTO payment_methods (id_client, provider_reference, card_last4)
-    VALUES (v_client, p_provider_reference, p_card_last4) RETURNING id_payment_method INTO p_id_payment_method;
+    VALUES (v_client, p_provider_reference,
+        p_card_last4) RETURNING id_payment_method INTO p_id_payment_method;
 END $$;
 
-CREATE PROCEDURE buy_tokens(p_token text, p_id_company bigint, p_id_currency character(3), p_token_count integer,
+CREATE PROCEDURE buy_tokens(p_token text, p_id_company bigint, p_id_currency character(3),
+    p_token_count integer,
                             INOUT p_id_payment bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -30,7 +33,8 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     WHERE id_client = p_id_client AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now());
 $$;
 
-CREATE PROCEDURE start_subscription(p_token text, p_id_company bigint, p_id_tier bigint, p_id_currency character(3),
+CREATE PROCEDURE start_subscription(p_token text, p_id_company bigint, p_id_tier bigint,
+    p_id_currency character(3),
                                     p_id_payment_method bigint, INOUT p_id_payment bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -40,7 +44,8 @@ DECLARE
     v_price numeric := tier_price(p_id_tier, p_id_currency, current_date);
 BEGIN
     PERFORM lock_client(v_client);
-    SELECT * INTO v_current FROM subscriptions WHERE id_subscription = current_subscription(v_client) FOR UPDATE;
+    SELECT * INTO v_current FROM subscriptions
+        WHERE id_subscription = current_subscription(v_client) FOR UPDATE;
     IF FOUND AND v_current.ends_at IS NOT NULL AND v_current.end_reason = 'client_cancelled'
        AND (v_current.id_tier, v_current.id_currency) = (p_id_tier, p_id_currency) THEN
         UPDATE subscriptions SET ends_at = NULL, end_reason = NULL, id_payment_method = p_id_payment_method
@@ -76,7 +81,8 @@ BEGIN
     IF NOT FOUND THEN
         PERFORM raise_rule('current_subscription', 'there is no subscription to change');
     END IF;
-    CALL start_subscription(p_token, p_id_company, p_id_tier, v_current.id_currency, v_current.id_payment_method,
+    CALL start_subscription(p_token, p_id_company, p_id_tier, v_current.id_currency,
+        v_current.id_payment_method,
                             p_id_payment);
 END $$;
 
@@ -86,7 +92,8 @@ DECLARE
     v_client bigint := acting_client(start_user_session(p_token), p_id_company, 'subscription.manage');
     v_current subscriptions%ROWTYPE;
 BEGIN
-    SELECT * INTO v_current FROM subscriptions WHERE id_subscription = current_subscription(v_client) FOR UPDATE;
+    SELECT * INTO v_current FROM subscriptions
+        WHERE id_subscription = current_subscription(v_client) FOR UPDATE;
     IF NOT FOUND OR v_current.ends_at IS NOT NULL THEN
         PERFORM raise_rule('current_subscription', 'there is no running subscription to end');
     END IF;
@@ -116,14 +123,16 @@ BEGIN
         PERFORM raise_rule('payment_once', format('payment %s is already %s', p_id_payment, v_pay.status));
     END IF;
     IF p_paid THEN
-        UPDATE payments SET status = 'paid', paid_on = current_date, provider_transaction_no = p_provider_transaction_no
+        UPDATE payments SET status = 'paid', paid_on = current_date,
+            provider_transaction_no = p_provider_transaction_no
         WHERE id_payment = p_id_payment;
     ELSE
         UPDATE payments SET status = 'failed' WHERE id_payment = p_id_payment;
     END IF;
 END $$;
 
-CREATE PROCEDURE issue_invoice(p_token text, p_id_client bigint, p_invoice_number text, p_id_payments bigint[],
+CREATE PROCEDURE issue_invoice(p_token text, p_id_client bigint, p_invoice_number text,
+    p_id_payments bigint[],
                                INOUT p_id_invoice bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE

@@ -36,8 +36,8 @@ CREATE TABLE access_grants(
     ends_at timestamptz not null ,
     revoked_at timestamptz,
     PRIMARY KEY (id_access_grant),
-    -- created by accepting an access request, or given directly by a member; exactly one
-    CONSTRAINT chk_access_grant_one_source CHECK (num_nonnulls(id_access_request, id_given_by_membership) <= 1),
+    CONSTRAINT chk_access_grant_one_source CHECK (num_nonnulls(id_access_request,
+        id_given_by_membership) <= 1),
     CONSTRAINT chk_access_grant_order CHECK (ends_at > starts_at),
     CONSTRAINT chk_access_grant_one_receiver CHECK (num_nonnulls(id_receiver_user_account, id_user_group) = 1)
 );
@@ -79,4 +79,4 @@ CREATE TABLE access_requests(
     FOREIGN KEY (id_request) REFERENCES requests(id_request) ON DELETE RESTRICT
 );
 
-COMMIT;
+COMMIT;

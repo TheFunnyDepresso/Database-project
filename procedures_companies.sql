@@ -1,6 +1,7 @@
 BEGIN TRANSACTION;
 
-CREATE PROCEDURE create_company(p_token text, p_name text, p_billing_data text, p_email text, p_phone_number text,
+CREATE PROCEDURE create_company(p_token text, p_name text, p_billing_data text, p_email text,
+    p_phone_number text,
                                 INOUT p_id_company bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -10,7 +11,8 @@ DECLARE
 BEGIN
     INSERT INTO clients DEFAULT VALUES RETURNING id_client INTO v_id_client;
     INSERT INTO companies (id_client, name, billing_data, email, phone_number)
-    VALUES (v_id_client, p_name, p_billing_data, btrim(p_email), p_phone_number) RETURNING id_company INTO p_id_company;
+    VALUES (v_id_client, p_name, p_billing_data, btrim(p_email),
+        p_phone_number) RETURNING id_company INTO p_id_company;
     INSERT INTO memberships (id_user_account, id_company, joined_on)
     VALUES (v_user, p_id_company, current_date) RETURNING id_membership INTO v_id_membership;
     INSERT INTO membership_roles (id_membership, id_company_role, id_made_by_user_account, effective_at)
@@ -142,7 +144,8 @@ DECLARE
 BEGIN
     PERFORM require_company_permission(v_user, (SELECT id_company FROM user_groups
                                                 WHERE id_user_group = p_id_user_group), 'group.manage');
-    INSERT INTO group_memberships (id_user_group, id_user_account) VALUES (p_id_user_group, p_id_user_account);
+    INSERT INTO group_memberships (id_user_group, id_user_account) VALUES (p_id_user_group,
+        p_id_user_account);
 END $$;
 
 CREATE PROCEDURE remove_group_member(p_token text, p_id_group_membership bigint)
@@ -182,7 +185,8 @@ END $$;
 CREATE FUNCTION company_reservation_covering(p_id_company bigint, p_id_space bigint,
                                              p_starts_at timestamptz, p_ends_at timestamptz) RETURNS bigint
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
-    SELECT r.id_reservation FROM single_reservations s JOIN reservations r ON r.id_reservation = s.id_reservation
+    SELECT r.id_reservation FROM single_reservations s
+        JOIN reservations r ON r.id_reservation = s.id_reservation
     WHERE r.id_client = (SELECT id_client FROM companies WHERE id_company = p_id_company)
       AND s.id_space = p_id_space AND s.status = 'confirmed'
       AND s.starts_at <= p_starts_at AND s.ends_at >= p_ends_at
@@ -201,7 +205,8 @@ BEGIN
     END IF;
     IF p_id_user_group IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM group_memberships gm JOIN user_groups g ON g.id_user_group = gm.id_user_group
-        WHERE gm.id_user_group = p_id_user_group AND g.id_company = p_id_company AND gm.id_user_account = v_user
+        WHERE gm.id_user_group = p_id_user_group AND g.id_company = p_id_company
+            AND gm.id_user_account = v_user
           AND gm.starts_on <= current_date AND (gm.ends_on IS NULL OR gm.ends_on > current_date)) THEN
         PERFORM raise_rule('own_group', 'a member asks only for a group they belong to');
     END IF;
@@ -215,7 +220,8 @@ BEGIN
             p_starts_at, p_ends_at);
 END $$;
 
-CREATE PROCEDURE change_company(p_token text, p_id_company bigint, p_name text, p_billing_data text, p_email text,
+CREATE PROCEDURE change_company(p_token text, p_id_company bigint, p_name text, p_billing_data text,
+    p_email text,
                                 p_phone_number text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN

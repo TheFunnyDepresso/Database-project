@@ -1,7 +1,7 @@
 BEGIN TRANSACTION;
 
 CREATE FUNCTION raise_rule(p_rule text, p_detail text) RETURNS void
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
     RAISE EXCEPTION '%: %', p_rule, p_detail USING ERRCODE = 'integrity_constraint_violation';
 END $$;
@@ -36,7 +36,8 @@ BEGIN
     INTO v_count;
     IF v_count <> 1 THEN
         PERFORM raise_rule('one_subtype_per_reservation',
-            format('reservation %s has %s single and periodic rows, needs exactly 1', p_id_reservation, v_count));
+            format('reservation %s has %s single and periodic rows, needs exactly 1', p_id_reservation,
+                v_count));
     END IF;
 END $$;
 
@@ -53,7 +54,8 @@ BEGIN
     INTO v_count;
     IF v_count <> 1 THEN
         PERFORM raise_rule('one_subtype_per_request',
-            format('request %s has %s reservation and access requests, needs exactly 1', p_id_request, v_count));
+            format('request %s has %s reservation and access requests, needs exactly 1', p_id_request,
+                v_count));
     END IF;
 END $$;
 
@@ -167,7 +169,8 @@ BEGIN
     END IF;
     SELECT t.name INTO v_tier FROM tiers t
     WHERE (t.retired_on IS NULL OR t.retired_on > current_date)
-      AND NOT EXISTS (SELECT 1 FROM tier_prices p WHERE p.id_tier = t.id_tier AND p.id_currency = p_id_currency
+      AND NOT EXISTS (SELECT 1 FROM tier_prices p WHERE p.id_tier = t.id_tier
+          AND p.id_currency = p_id_currency
                       AND p.valid_from <= current_date)
     LIMIT 1;
     IF FOUND THEN
@@ -187,7 +190,8 @@ BEGIN
     END IF;
     SELECT c.id_currency INTO v_currency FROM currencies c
     WHERE (c.retired_on IS NULL OR c.retired_on > current_date)
-      AND NOT EXISTS (SELECT 1 FROM tier_prices p WHERE p.id_tier = p_id_tier AND p.id_currency = c.id_currency
+      AND NOT EXISTS (SELECT 1 FROM tier_prices p WHERE p.id_tier = p_id_tier
+          AND p.id_currency = c.id_currency
                       AND p.valid_from <= current_date)
     LIMIT 1;
     IF FOUND THEN
@@ -352,7 +356,8 @@ DECLARE
     v_problem record;
 BEGIN
     PERFORM 1 FROM spaces WHERE id_space = p_id_space FOR UPDATE;
-    SELECT * INTO v_problem FROM booking_problem(p_id_space, p_starts_at, p_ends_at, p_id_single, p_id_periodic);
+    SELECT * INTO v_problem FROM booking_problem(p_id_space, p_starts_at, p_ends_at, p_id_single,
+        p_id_periodic);
     IF v_problem.rule IS NOT NULL THEN
         PERFORM raise_rule(v_problem.rule, v_problem.detail);
     END IF;
@@ -563,7 +568,8 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     SELECT CASE
         WHEN (SELECT is_building_level FROM staff_permissions WHERE code = p_code) THEN
             EXISTS (SELECT 1 FROM current_roles c
-                    WHERE c.id_building = p_id_building AND staff_role_has_permission(c.id_staff_role, p_code))
+                    WHERE c.id_building = p_id_building AND staff_role_has_permission(c.id_staff_role,
+                        p_code))
             OR EXISTS (SELECT 1 FROM current_roles c
                        WHERE staff_role_has_permission(c.id_staff_role, p_code || '_any'))
         ELSE
@@ -579,7 +585,8 @@ $$;
 
 CREATE FUNCTION tier_price(p_id_tier bigint, p_id_currency character(3), p_on date) RETURNS numeric
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
-    SELECT price FROM tier_prices WHERE id_tier = p_id_tier AND id_currency = p_id_currency AND valid_from <= p_on
+    SELECT price FROM tier_prices WHERE id_tier = p_id_tier AND id_currency = p_id_currency
+        AND valid_from <= p_on
     ORDER BY valid_from DESC LIMIT 1;
 $$;
 
@@ -607,10 +614,12 @@ LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
 BEGIN
     allowance_part := least(p_cost, allowance_available(p_id_client, p_at));
     bought_part := p_cost - allowance_part;
-    tokens_to_buy := greatest(0, bought_part - (SELECT token_balance FROM clients WHERE id_client = p_id_client));
+    tokens_to_buy := greatest(0, bought_part - (SELECT token_balance FROM clients
+        WHERE id_client = p_id_client));
 END $$;
 
-CREATE FUNCTION space_is_free(p_id_space bigint, p_starts_at timestamptz, p_ends_at timestamptz) RETURNS boolean
+CREATE FUNCTION space_is_free(p_id_space bigint, p_starts_at timestamptz,
+    p_ends_at timestamptz) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     SELECT (booking_problem(p_id_space, p_starts_at, p_ends_at, NULL, NULL)).rule IS NULL;
 $$;
@@ -618,7 +627,8 @@ $$;
 CREATE FUNCTION free_spaces(p_id_building bigint, p_starts_at timestamptz, p_ends_at timestamptz)
 RETURNS SETOF bigint
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
-    SELECT s.id_space FROM spaces s JOIN rooms r ON r.id_room = s.id_room JOIN floors f ON f.id_floor = r.id_floor
+    SELECT s.id_space FROM spaces s JOIN rooms r ON r.id_room = s.id_room
+        JOIN floors f ON f.id_floor = r.id_floor
     WHERE f.id_building = p_id_building AND space_is_free(s.id_space, p_starts_at, p_ends_at)
     ORDER BY s.id_space;
 $$;
@@ -645,12 +655,14 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
           AND (g.id_receiver_user_account = p_id_user_account
                OR EXISTS (SELECT 1 FROM group_memberships gm
                           WHERE gm.id_user_group = g.id_user_group AND gm.id_user_account = p_id_user_account
-                            AND gm.starts_on <= p_at::date AND (gm.ends_on IS NULL OR gm.ends_on > p_at::date)))
+                            AND gm.starts_on <= p_at::date
+                                AND (gm.ends_on IS NULL OR gm.ends_on > p_at::date)))
           AND EXISTS (SELECT 1 FROM single_reservations s
                       WHERE s.id_space = p_id_space AND s.status = 'confirmed'
                         AND s.starts_at <= p_at AND p_at < s.ends_at
                         AND (s.id_reservation = g.id_reservation
-                             OR s.id_periodic_reservation = (SELECT id_periodic_reservation FROM periodic_reservations
+                             OR s.id_periodic_reservation = (SELECT id_periodic_reservation
+                                 FROM periodic_reservations
                                                              WHERE id_reservation = g.id_reservation))));
 $$;
 
@@ -721,12 +733,14 @@ BEGIN
     END IF;
 END $$;
 
-CREATE FUNCTION require_staff_permission(p_id_staff_member bigint, p_code text, p_id_building bigint DEFAULT NULL)
+CREATE FUNCTION require_staff_permission(p_id_staff_member bigint, p_code text,
+    p_id_building bigint DEFAULT NULL)
 RETURNS void
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
 BEGIN
     IF NOT staff_has_permission(p_id_staff_member, p_code, p_id_building) THEN
-        PERFORM raise_rule('staff_permission', format('staff member %s may not use %s%s', p_id_staff_member, p_code,
+        PERFORM raise_rule('staff_permission', format('staff member %s may not use %s%s',
+            p_id_staff_member, p_code,
             CASE WHEN p_id_building IS NULL THEN '' ELSE format(' in building %s', p_id_building) END));
     END IF;
 END $$;
@@ -767,10 +781,12 @@ $$;
 CREATE FUNCTION client_spaces(p_id_client bigint) RETURNS bigint[]
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     SELECT coalesce(array_agg(DISTINCT x.id_space), '{}') FROM (
-        SELECT s.id_space FROM single_reservations s JOIN reservations r ON r.id_reservation = s.id_reservation
+        SELECT s.id_space FROM single_reservations s
+            JOIN reservations r ON r.id_reservation = s.id_reservation
         WHERE r.id_client = p_id_client AND s.status IN ('confirmed', 'unpaid') AND s.ends_at > now()
         UNION
-        SELECT p.id_space FROM periodic_reservations p JOIN reservations r ON r.id_reservation = p.id_reservation
+        SELECT p.id_space FROM periodic_reservations p
+            JOIN reservations r ON r.id_reservation = p.id_reservation
         WHERE r.id_client = p_id_client AND p.status <> 'ended') x;
 $$;
 
@@ -810,7 +826,8 @@ BEGIN
     v_tz := space_time_zone(v_p.id_space);
     FOR v_day IN
         SELECT d::date FROM generate_series(greatest(v_p.starts_on, (now() AT TIME ZONE v_tz)::date),
-            least(coalesce(v_p.ends_on, (p_until AT TIME ZONE v_tz)::date), (p_until AT TIME ZONE v_tz)::date),
+            least(coalesce(v_p.ends_on, (p_until AT TIME ZONE v_tz)::date),
+                (p_until AT TIME ZONE v_tz)::date),
             interval '1 day') d
         WHERE extract(isodow FROM d) = v_p.weekday
     LOOP
@@ -826,7 +843,8 @@ BEGIN
         INSERT INTO reservations (id_client, id_made_by_membership)
         VALUES (v_res.id_client, v_res.id_made_by_membership) RETURNING id_reservation INTO v_id_reservation;
         IF v_split.tokens_to_buy = 0 THEN
-            INSERT INTO single_reservations (id_reservation, id_space, id_periodic_reservation, starts_at, ends_at,
+            INSERT INTO single_reservations (id_reservation, id_space, id_periodic_reservation,
+                starts_at, ends_at,
                                              token_cost, allowance_part, bought_part)
             VALUES (v_id_reservation, v_p.id_space, p_id_periodic, v_start, v_end,
                     v_cost, v_split.allowance_part, v_split.bought_part)
@@ -836,9 +854,11 @@ BEGIN
                 VALUES (v_id_single, -v_split.bought_part);
             END IF;
         ELSE
-            INSERT INTO single_reservations (id_reservation, id_space, id_periodic_reservation, starts_at, ends_at,
+            INSERT INTO single_reservations (id_reservation, id_space, id_periodic_reservation,
+                starts_at, ends_at,
                                              token_cost, allowance_part, bought_part, status)
-            VALUES (v_id_reservation, v_p.id_space, p_id_periodic, v_start, v_end, v_cost, 0, v_cost, 'unpaid');
+            VALUES (v_id_reservation, v_p.id_space, p_id_periodic, v_start, v_end, v_cost, 0, v_cost,
+                'unpaid');
             UPDATE periodic_reservations SET status = 'payment_overdue'
             WHERE id_periodic_reservation = p_id_periodic AND status = 'active';
         END IF;
@@ -867,7 +887,8 @@ BEGIN
     WHERE lower(btrim(u.email)) = lower(btrim(p_email)) AND c.purpose = p_purpose
     ORDER BY c.sent_at DESC, c.id_one_time_code DESC LIMIT 1
     FOR UPDATE OF c;
-    IF NOT FOUND OR v_code.used_at IS NOT NULL OR v_code.expires_at <= now() OR v_code.failed_attempts >= 5 THEN
+    IF NOT FOUND OR v_code.used_at IS NOT NULL OR v_code.expires_at <= now()
+        OR v_code.failed_attempts >= 5 THEN
         RETURN NULL;
     END IF;
     IF crypt(p_code, v_code.code_hash) <> v_code.code_hash THEN
@@ -914,6 +935,16 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     SELECT coalesce(array_agg(s.id_space ORDER BY s.id_space), '{}') FROM spaces s
     JOIN rooms r ON r.id_room = s.id_room JOIN floors f ON f.id_floor = r.id_floor
     WHERE f.id_building = p_id_building;
+$$;
+
+CREATE FUNCTION schema_version() RETURNS integer
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT max(version) FROM schema_versions
+$$;
+
+CREATE FUNCTION building_today(p_id_building bigint) RETURNS date
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+    SELECT (now() AT TIME ZONE time_zone)::date FROM buildings WHERE id_building = p_id_building;
 $$;
 
 COMMIT;

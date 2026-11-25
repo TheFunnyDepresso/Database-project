@@ -21,7 +21,8 @@ CREATE TABLE reservations (
     id_made_by_membership bigint,
     created_at timestamptz not null default now(),
     PRIMARY KEY (id_reservation),
-    CONSTRAINT chk_reservation_one_booking_path CHECK (num_nonnulls(id_reservation_request, id_made_by_membership) <= 1)
+    CONSTRAINT chk_reservation_one_booking_path CHECK (num_nonnulls(id_reservation_request,
+        id_made_by_membership) <= 1)
 );
 
 CREATE TABLE single_reservations (
@@ -41,12 +42,15 @@ CREATE TABLE single_reservations (
     cancel_reason varchar(255),
     PRIMARY KEY (id_single_reservation),
     CONSTRAINT uq_single_reservation_repeat UNIQUE (id_periodic_reservation, starts_at),
-    CONSTRAINT chk_single_reservation_cancelled_by_one CHECK (num_nonnulls(id_cancelled_by_staff_member, id_cancelled_by_user_account) <= 1),
+    CONSTRAINT chk_single_reservation_cancelled_by_one CHECK (num_nonnulls(id_cancelled_by_staff_member,
+        id_cancelled_by_user_account) <= 1),
     CONSTRAINT chk_single_reservation_order CHECK (ends_at > starts_at),
     CONSTRAINT chk_single_reservation_token_parts CHECK (allowance_part + bought_part = token_cost),
     CONSTRAINT chk_single_reservation_cancelled CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL)),
-    CONSTRAINT chk_single_reservation_cancel_fields CHECK (status = 'cancelled' OR (cancel_reason IS NULL AND id_cancelled_by_staff_member IS NULL AND id_cancelled_by_user_account IS NULL)),
-    CONSTRAINT chk_single_reservation_unpaid CHECK (status <> 'unpaid' OR id_periodic_reservation IS NOT NULL),
+    CONSTRAINT chk_single_reservation_cancel_fields CHECK (status = 'cancelled' OR (cancel_reason IS NULL
+        AND id_cancelled_by_staff_member IS NULL AND id_cancelled_by_user_account IS NULL)),
+    CONSTRAINT chk_single_reservation_unpaid CHECK (status <> 'unpaid'
+        OR id_periodic_reservation IS NOT NULL),
     CONSTRAINT excl_single_reservation_space EXCLUDE USING gist (id_space WITH =,
         tstzrange(starts_at, ends_at) WITH &&) WHERE (status IN ('confirmed', 'unpaid')),
     FOREIGN KEY (id_reservation) REFERENCES reservations(id_reservation) ON DELETE RESTRICT,
@@ -82,5 +86,4 @@ CREATE TABLE reservation_requests (
 );
 
 COMMIT;
-
 

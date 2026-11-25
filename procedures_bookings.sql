@@ -1,6 +1,7 @@
 BEGIN TRANSACTION;
 
-CREATE FUNCTION make_single_booking(p_id_client bigint, p_id_membership bigint, p_id_reservation_request bigint,
+CREATE FUNCTION make_single_booking(p_id_client bigint, p_id_membership bigint,
+    p_id_reservation_request bigint,
                                     p_id_space bigint, p_starts_at timestamptz, p_ends_at timestamptz)
 RETURNS bigint
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -25,13 +26,16 @@ BEGIN
         PERFORM raise_rule('enough_tokens', format('buy %s more tokens first', v_split.tokens_to_buy));
     END IF;
     INSERT INTO reservations (id_client, id_reservation_request, id_made_by_membership)
-    VALUES (p_id_client, p_id_reservation_request, p_id_membership) RETURNING id_reservation INTO v_id_reservation;
+    VALUES (p_id_client, p_id_reservation_request,
+        p_id_membership) RETURNING id_reservation INTO v_id_reservation;
     INSERT INTO single_reservations (id_reservation, id_space, starts_at, ends_at, token_cost, allowance_part,
                                      bought_part)
-    VALUES (v_id_reservation, p_id_space, p_starts_at, p_ends_at, v_cost, v_split.allowance_part, v_split.bought_part)
+    VALUES (v_id_reservation, p_id_space, p_starts_at, p_ends_at, v_cost, v_split.allowance_part,
+        v_split.bought_part)
     RETURNING id_single_reservation INTO v_id_single;
     IF v_split.bought_part > 0 THEN
-        INSERT INTO token_balance_entries (id_single_reservation, token_change) VALUES (v_id_single, -v_split.bought_part);
+        INSERT INTO token_balance_entries (id_single_reservation, token_change) VALUES (v_id_single,
+            -v_split.bought_part);
     END IF;
     RETURN v_id_single;
 END $$;
@@ -58,12 +62,14 @@ BEGIN
     SELECT * INTO v_single FROM single_reservations WHERE id_single_reservation = p_id_single;
     v_client := (SELECT id_client FROM reservations WHERE id_reservation = v_single.id_reservation);
     IF NOT FOUND OR NOT may_act_for_client(p_id_user_account, v_client, 'reservation.book_direct') THEN
-        PERFORM raise_rule('own_reservation', format('user %s may not change single %s', p_id_user_account, p_id_single));
+        PERFORM raise_rule('own_reservation', format('user %s may not change single %s',
+            p_id_user_account, p_id_single));
     END IF;
     PERFORM lock_client_scope(v_client, ARRAY[v_single.id_space]);
     SELECT * INTO v_single FROM single_reservations WHERE id_single_reservation = p_id_single FOR UPDATE;
     IF p_deadline AND v_single.starts_at - setting('booking_change_deadline') < now() THEN
-        PERFORM raise_rule('change_deadline', format('single %s can be changed or cancelled until %s before it starts',
+        PERFORM raise_rule('change_deadline',
+            format('single %s can be changed or cancelled until %s before it starts',
             p_id_single, setting('booking_change_deadline')));
     END IF;
     RETURN v_single;
@@ -82,9 +88,11 @@ DECLARE
     v_problem record;
 BEGIN
     IF v_old.status <> 'confirmed' OR v_old.id_periodic_reservation IS NOT NULL THEN
-        PERFORM raise_rule('single_changeable', 'only a confirmed single that is not a repeat can be changed');
+        PERFORM raise_rule('single_changeable',
+            'only a confirmed single that is not a repeat can be changed');
     END IF;
-    SELECT * INTO v_problem FROM booking_problem(v_old.id_space, p_starts_at, p_ends_at, p_id_single_reservation, NULL);
+    SELECT * INTO v_problem FROM booking_problem(v_old.id_space, p_starts_at, p_ends_at,
+        p_id_single_reservation, NULL);
     IF v_problem.rule IS NOT NULL THEN
         PERFORM raise_rule(v_problem.rule, v_problem.detail);
     END IF;
@@ -113,7 +121,8 @@ DECLARE
     v_single single_reservations%ROWTYPE := single_for_client_action(v_user, p_id_single_reservation, true);
 BEGIN
     IF v_single.status NOT IN ('confirmed', 'unpaid') THEN
-        PERFORM raise_rule('single_open', format('single %s is already %s', p_id_single_reservation, v_single.status));
+        PERFORM raise_rule('single_open', format('single %s is already %s', p_id_single_reservation,
+            v_single.status));
     END IF;
     UPDATE single_reservations SET status = 'cancelled', cancelled_at = now(), cancel_reason = p_reason,
            id_cancelled_by_user_account = v_user
@@ -128,11 +137,14 @@ DECLARE
 BEGIN
     SELECT * INTO v_single FROM single_reservations WHERE id_single_reservation = p_id_single_reservation;
     PERFORM require_staff_permission(v_staff, 'reservation.cancel', space_building(v_single.id_space));
-    PERFORM lock_client_scope((SELECT id_client FROM reservations WHERE id_reservation = v_single.id_reservation),
+    PERFORM lock_client_scope((SELECT id_client FROM reservations
+        WHERE id_reservation = v_single.id_reservation),
                               ARRAY[v_single.id_space]);
-    SELECT * INTO v_single FROM single_reservations WHERE id_single_reservation = p_id_single_reservation FOR UPDATE;
+    SELECT * INTO v_single FROM single_reservations
+        WHERE id_single_reservation = p_id_single_reservation FOR UPDATE;
     IF v_single.status NOT IN ('confirmed', 'unpaid') THEN
-        PERFORM raise_rule('single_open', format('single %s is already %s', p_id_single_reservation, v_single.status));
+        PERFORM raise_rule('single_open', format('single %s is already %s', p_id_single_reservation,
+            v_single.status));
     END IF;
     UPDATE single_reservations SET status = 'cancelled', cancelled_at = now(), cancel_reason = p_reason,
            id_cancelled_by_staff_member = v_staff
@@ -155,7 +167,8 @@ BEGIN
     INSERT INTO reservations (id_client, id_made_by_membership)
     VALUES (v_client, CASE WHEN p_id_company IS NOT NULL THEN current_membership(v_user, p_id_company) END)
     RETURNING id_reservation INTO v_id_reservation;
-    INSERT INTO periodic_reservations (id_reservation, id_space, weekday, start_time, end_time, starts_on, ends_on)
+    INSERT INTO periodic_reservations (id_reservation, id_space, weekday, start_time, end_time,
+        starts_on, ends_on)
     VALUES (v_id_reservation, p_id_space, p_weekday, p_start_time, p_end_time, p_starts_on, p_ends_on)
     RETURNING id_periodic_reservation INTO p_id_periodic_reservation;
     PERFORM create_repeats(p_id_periodic_reservation, repeats_until(p_id_periodic_reservation));
@@ -166,10 +179,12 @@ BEGIN
                      SELECT DISTINCT p.id_subscription_period, p.allowance_left
                      FROM single_reservations s JOIN subscription_periods p
                        ON p.id_subscription_period = period_at(v_client, s.starts_at)
-                     WHERE s.id_periodic_reservation = p_id_periodic_reservation AND s.status = 'unpaid') x), 0);
+                     WHERE s.id_periodic_reservation = p_id_periodic_reservation
+                         AND s.status = 'unpaid') x), 0);
     IF EXISTS (SELECT 1 FROM single_reservations
                WHERE id_periodic_reservation = p_id_periodic_reservation AND status = 'unpaid') THEN
-        PERFORM raise_rule('enough_tokens', format('buy %s more tokens first to pay the repeats of the next %s',
+        PERFORM raise_rule('enough_tokens',
+            format('buy %s more tokens first to pay the repeats of the next %s',
             greatest(v_short, 1), setting('repeat_lead_time')));
     END IF;
 END $$;
@@ -188,19 +203,22 @@ BEGIN
         PERFORM raise_rule('own_reservation', 'the periodic reservation is not one this user can end');
     END IF;
     PERFORM lock_client_scope(v_client, ARRAY[v_p.id_space]);
-    SELECT * INTO v_p FROM periodic_reservations WHERE id_periodic_reservation = p_id_periodic_reservation FOR UPDATE;
+    SELECT * INTO v_p FROM periodic_reservations
+        WHERE id_periodic_reservation = p_id_periodic_reservation FOR UPDATE;
     IF v_p.status = 'ended' THEN
         PERFORM raise_rule('periodic_open', 'the periodic reservation has already ended');
     END IF;
     v_end := greatest(coalesce(p_ends_on, current_date), v_p.starts_on, current_date);
     IF v_end > v_p.ends_on THEN
-        PERFORM raise_rule('periodic_end_earlier', format('the periodic reservation already ends on %s', v_p.ends_on));
+        PERFORM raise_rule('periodic_end_earlier', format('the periodic reservation already ends on %s',
+            v_p.ends_on));
     END IF;
     IF v_end <= current_date THEN
         UPDATE periodic_reservations SET status = 'ended', ends_on = v_end
         WHERE id_periodic_reservation = p_id_periodic_reservation;
     ELSE
-        UPDATE periodic_reservations SET ends_on = v_end WHERE id_periodic_reservation = p_id_periodic_reservation;
+        UPDATE periodic_reservations SET ends_on = v_end
+            WHERE id_periodic_reservation = p_id_periodic_reservation;
     END IF;
     UPDATE single_reservations SET status = 'cancelled', cancelled_at = now(),
            cancel_reason = 'periodic reservation ended', id_cancelled_by_user_account = v_user
@@ -217,10 +235,12 @@ DECLARE
     v_split record;
 BEGIN
     IF v_single.status <> 'unpaid' THEN
-        PERFORM raise_rule('unpaid_repeat', format('single %s isn''t an unpaid repeat', p_id_single_reservation));
+        PERFORM raise_rule('unpaid_repeat', format('single %s isn''t an unpaid repeat',
+            p_id_single_reservation));
     END IF;
     IF v_single.starts_at <= now() THEN
-        PERFORM raise_rule('booking_in_future', format('single %s has already started', p_id_single_reservation));
+        PERFORM raise_rule('booking_in_future', format('single %s has already started',
+            p_id_single_reservation));
     END IF;
     SELECT * INTO v_split FROM split_cost(v_client, v_single.starts_at, v_single.token_cost);
     IF v_split.tokens_to_buy > 0 THEN
@@ -235,7 +255,8 @@ BEGIN
     END IF;
 END $$;
 
-CREATE PROCEDURE decide_request(p_token text, p_id_request bigint, p_grant boolean, p_message text DEFAULT NULL,
+CREATE PROCEDURE decide_request(p_token text, p_id_request bigint, p_grant boolean,
+    p_message text DEFAULT NULL,
                                 INOUT p_id_created bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -256,7 +277,8 @@ BEGIN
         v_id_reservation := company_reservation_covering(v_req.id_receiver_company, v_ar.id_space,
                                                          v_ar.starts_at, v_ar.ends_at);
         IF v_id_reservation IS NULL THEN
-            PERFORM raise_rule('company_holds_space', 'the company has no booking of that space for that time');
+            PERFORM raise_rule('company_holds_space',
+                'the company has no booking of that space for that time');
         END IF;
     END IF;
     UPDATE requests SET status = CASE WHEN p_grant THEN 'granted'::request_status ELSE 'rejected' END,
@@ -305,11 +327,13 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM periodic_reservations p WHERE p.id_reservation = p_id_reservation
                        AND p.status <> 'ended'
                        AND (p_starts_at AT TIME ZONE space_time_zone(p.id_space))::date >= p.starts_on
-                       AND (p.ends_on IS NULL OR (p_ends_at AT TIME ZONE space_time_zone(p.id_space))::date <= p.ends_on))
+                       AND (p.ends_on IS NULL
+                           OR (p_ends_at AT TIME ZONE space_time_zone(p.id_space))::date <= p.ends_on))
     THEN
         PERFORM raise_rule('grant_within_reservation', 'a grant lies inside the time of its reservation');
     END IF;
-    INSERT INTO access_grants (id_reservation, id_receiver_user_account, id_user_group, id_given_by_membership,
+    INSERT INTO access_grants (id_reservation, id_receiver_user_account, id_user_group,
+        id_given_by_membership,
                                starts_at, ends_at)
     VALUES (p_id_reservation, p_id_receiver_user_account, p_id_user_group, v_giver, p_starts_at, p_ends_at)
     RETURNING id_access_grant INTO p_id_access_grant;
@@ -320,7 +344,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
 BEGIN
-    PERFORM may_give_access(v_user, (SELECT id_reservation FROM access_grants WHERE id_access_grant = p_id_access_grant));
+    PERFORM may_give_access(v_user, (SELECT id_reservation FROM access_grants
+        WHERE id_access_grant = p_id_access_grant));
     UPDATE access_grants SET revoked_at = now()
     WHERE id_access_grant = p_id_access_grant AND revoked_at IS NULL;
 END $$;
@@ -341,7 +366,8 @@ DECLARE
     v_staff bigint := start_staff_session(p_token);
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM staff_role_assignments a
-                   WHERE a.id_staff_member = v_staff AND a.starts_at <= now() AND (a.ends_at IS NULL OR a.ends_at > now())
+                   WHERE a.id_staff_member = v_staff AND a.starts_at <= now()
+                       AND (a.ends_at IS NULL OR a.ends_at > now())
                      AND (staff_role_has_permission(a.id_staff_role, 'space.enter')
                           OR staff_role_has_permission(a.id_staff_role, 'space.enter_any'))) THEN
         PERFORM raise_rule('staff_permission', 'only staff with an entry permission get access tokens');
@@ -368,4 +394,4 @@ BEGIN
     RETURNING id_entry_log INTO p_id_entry_log;
 END $$;
 
-COMMIT;
+COMMIT;

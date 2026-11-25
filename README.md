@@ -98,7 +98,8 @@ Remove-Item Env:PGOPTIONS
 ### Check the build
 
 ```sql
-SELECT count(*) FROM pg_tables WHERE schemaname = 'public';   -- 55
+SELECT count(*) FROM pg_tables WHERE schemaname = 'public';   -- 56
+SELECT schema_version();   -- 1
 CALL run_jobs();   -- billed 0, failed 0, expired 0, repeats 0, ended 0, completed 0, deleted 0
 ```
 
@@ -122,6 +123,10 @@ CALL staff_log_in('admin@example.com', 'change-me-now', NULL);
 ```
 
 The system admin role gets every staff permission automatically, also the ones added later. From there, everything else is done through the procedures in [docs/admin.md](docs/admin.md). The full list of permission codes and default roles is in [docs/permissions.md](docs/permissions.md).
+
+## Tests
+
+`tests/` holds the test files with the error lines each one must give. `bash tests/run_tests.sh` rebuilds the database before every test and compares the results; run it only on a test database. [tests/README.md](tests/README.md) explains how to run them and what each one covers.
 
 ## Scheduled jobs
 
@@ -182,12 +187,53 @@ The backend runs `CALL run_jobs();` every 15 minutes as a trusted role.
 
 Values such as session lengths, the 28-day repeat lead time, the 14-day grace period and the 3-day payment timeout are stored in the `settings` table. Change them with `set_setting` without a rebuild; [docs/README.md](docs/README.md) lists them all.
 
+## Schema versions and migrations
+
+`schema_versions` has one row per version of the structure: its number, a description and when it was applied. A fresh build is version 1. `schema_version()` returns the version the database is at.
+
+A later change is a migration script in `migrations/`, named after its version, for example `002_add_x.sql`, with an undo script `002_add_x_undo.sql`. Every migration runs in one transaction and applies only when the database is at the version before it, so running it a second time changes nothing:
+
+```sql
+BEGIN;
+SELECT schema_version() = 1 AS ready \gset
+\if :ready
+ALTER TABLE spaces ADD COLUMN note text;
+INSERT INTO schema_versions (version, description) VALUES (2, 'Add spaces.note');
+\endif
+COMMIT;
+```
+
+The undo script does the opposite and deletes the version row, guarded the same way with `schema_version() = 2`. Run migrations as `coworking_migrator` with `SET ROLE coworking_owner`, like the build.
+
+## Operations
+
+These requirements are met by how the server is run, not by the SQL in this repository.
+
+| Requirement | How |
+| --- | --- |
+| R06 crash safety | Keep the PostgreSQL defaults `fsync = on`, `synchronous_commit = on` and `full_page_writes = on`. A committed transaction then survives a crash or restart |
+| R07 daily backup, last 7 kept | Run `pg_dump -Fc coworking` every night from cron and delete dumps older than 7 days |
+| R13 encrypted backups | Encrypt each dump before it leaves the server, for example `gpg --symmetric --cipher-algo AES256`, and keep the key outside the backup storage |
+| R08 monthly restore test | Once a month restore the latest dump into a scratch database with `pg_restore -d coworking_restore` and compare row counts of the main tables |
+| R09 restore within 4 hours, at most 24 hours lost | The daily dump limits the loss to 24 hours. Time the monthly restore test; it must finish under 4 hours |
+| R10 99.5% availability | Run PostgreSQL with automatic restart (systemd or Docker `--restart unless-stopped`), monitor it, and log every outage with its start and end |
+| S02 archive after 24 months | Once a month copy completed and cancelled reservations older than 24 months, with their singles, periodic reservations and payments, into an archive database (`COPY (SELECT ...) TO` and `COPY ... FROM`), where they can still be read. They also stay in the main database, because history is never deleted (F25b) |
+
+A nightly backup on Linux:
+
+```bash
+f=/backups/coworking_$(date +%F).dump
+pg_dump -Fc -d coworking -f "$f"
+gpg --batch --symmetric --cipher-algo AES256 --passphrase-file /root/backup.key "$f" && rm "$f"
+find /backups -name 'coworking_*.dump.gpg' -mtime +7 -delete
+```
+
 ## Files
 
 | File | Contents |
 | --- | --- |
 | 00_rebuild.sql | Roles, a fresh public schema, extensions, UTC |
-| settings_tables.sql | settings table and its starting values |
+| settings_tables.sql | settings table and its starting values, schema versions |
 | building_tables.sql | buildings, floors, rooms, outlines, space types, spaces, opening hours, closed days, out-of-order periods, space token costs |
 | client_tables.sql | clients, user accounts and sessions, companies, memberships and their roles, company roles and permissions, user groups, invitations, one-time codes, change history |
 | staff_tables.sql | staff members and sessions, staff roles, permissions and assignments, staff payments, block records |
@@ -198,8 +244,9 @@ Values such as session lengths, the 28-day repeat lead time, the 14-day grace pe
 | functions.sql | Helper functions (settings, sessions, permissions, prices, booking and door checks, locks) |
 | triggers.sql | Every trigger (business rules, status moves, change history) |
 | procedures_*.sql | Procedures the backend calls, by area |
-| read_functions.sql | Read functions for clients and staff |
+| read_functions.sql | Read functions: public catalog lists, client reads and staff reads |
 | jobs.sql | Scheduled jobs and run_jobs |
 | indexes.sql | Lookup indexes |
 | jobs_schedule.sql | pg_cron schedule (optional) |
 | docs/ | Backend reference: every procedure, read function and job, errors, permissions |
+| tests/ | Test files, their expected errors and the runner |

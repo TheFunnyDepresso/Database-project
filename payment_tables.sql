@@ -149,7 +149,8 @@ CREATE TABLE token_balance_entries(
     token_change integer not null check (token_change <> 0),
     recorded_at timestamptz not null default now(),
     PRIMARY KEY (id_token_balance_entry),
-    CONSTRAINT chk_token_balance_entry_one_source CHECK (num_nonnulls(id_token_purchase, id_single_reservation) = 1),
+    CONSTRAINT chk_token_balance_entry_one_source CHECK (num_nonnulls(id_token_purchase,
+        id_single_reservation) = 1),
     FOREIGN KEY (id_token_purchase) REFERENCES token_purchases(id_token_purchase) ON DELETE RESTRICT
 );
 
@@ -163,9 +164,12 @@ CREATE TABLE token_prices(
     FOREIGN KEY (id_currency) REFERENCES currencies(id_currency) ON DELETE RESTRICT
 );
 
-CREATE UNIQUE INDEX uq_payment_pending_token_purchase ON payments (id_token_purchase) WHERE status = 'pending';
-CREATE UNIQUE INDEX uq_payment_pending_period ON payments (id_subscription, period_starts_at) WHERE status = 'pending';
+CREATE UNIQUE INDEX uq_payment_pending_token_purchase ON payments (id_token_purchase)
+    WHERE status = 'pending';
+CREATE UNIQUE INDEX uq_payment_pending_period ON payments (id_subscription,
+    period_starts_at) WHERE status = 'pending';
 CREATE UNIQUE INDEX uq_payment_paid_token_purchase ON payments (id_token_purchase) WHERE status = 'paid';
-CREATE UNIQUE INDEX uq_payment_paid_period ON payments (id_subscription, period_starts_at) WHERE status = 'paid';
+CREATE UNIQUE INDEX uq_payment_paid_period ON payments (id_subscription,
+    period_starts_at) WHERE status = 'paid';
 
-COMMIT;
+COMMIT;

@@ -1,6 +1,6 @@
 # Backend API of the coworking database
 
-Everything the backend can run lives in the database as procedures (run with `CALL`) and read functions (run with `SELECT`). The backend never writes to tables directly; every rule is checked inside the database.
+Everything the backend can run lives in the database as procedures (run with `CALL`) and read functions (run with `SELECT`). The backend has no rights on tables: it changes data through procedures and reads it through read functions, and every rule is checked inside the database.
 
 | File | What it covers |
 | --- | --- |
@@ -9,7 +9,7 @@ Everything the backend can run lives in the database as procedures (run with `CA
 | [billing.md](billing.md) | Payment methods, tokens, subscriptions, payment results, invoices |
 | [bookings.md](bookings.md) | Single and periodic reservations, access grants, door tokens and entries |
 | [admin.md](admin.md) | Staff work: buildings, spaces, layout, hours, prices, tiers, currencies, staff, roles, blocking, settings |
-| [reads.md](reads.md) | Read functions for clients and staff |
+| [reads.md](reads.md) | Read functions: public catalog lists, client reads and staff reads |
 | [jobs.md](jobs.md) | Scheduled jobs (pg_cron) |
 | [errors.md](errors.md) | Every refusal rule and what it means |
 | [permissions.md](permissions.md) | Permission codes and which role holds them |

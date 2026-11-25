@@ -1,0 +1,10 @@
+ERROR:  repeat_expiry: single 5 can expire only after its periodic reservation is 14 days overdue
+ERROR:  invalid input value for enum single_reservation_status: "no_show" at character 41
+ERROR:  invitee_active: only a verified, active user account can be invited
+ERROR:  invitee_active: only a verified, active user account can be invited
+ERROR:  tier_current: tier 2 is retired
+ERROR:  staff_permission: staff member 2 may not use tier.manage
+ERROR:  grandfathered_kind: tier 1 is not retired
+ERROR:  grandfathered_kind: name either a retired tier or a retired currency
+ERROR:  lead_longer_than_grace: repeat_lead_time must be longer than repeat_grace
+ERROR:  lead_longer_than_grace: repeat_lead_time must be longer than repeat_grace

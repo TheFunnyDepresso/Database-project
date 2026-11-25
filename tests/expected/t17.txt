@@ -1,0 +1,28 @@
+ERROR:  new row for relation "settings" violates check constraint "settings_value_check"
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  new row for relation "settings" violates check constraint "settings_value_check"
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  no_delete: rows of settings are never deleted
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  setting_kept: only the value and description of a setting change
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  setting_exists: there is no setting no_such_setting
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  access_token_lifetime: an access token is valid for 00:30:00 after it is issued
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  subscription_kept: only the end, its reason and the payment method of a subscription change
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  valid_session: the session is unknown, ended or expired
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  valid_session: the session is unknown, ended or expired
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  valid_session: the session is unknown, ended or expired
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  account_may_act: an account that is unverified can't do this
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  account_may_act: an account that is blocked can't do this
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  valid_session: no user session was started in this transaction
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  account_may_act: the staff member isn't employed now
+ERROR:  current transaction is aborted, commands ignored until end of transaction block

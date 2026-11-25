@@ -12,7 +12,8 @@ BEGIN
     END IF;
     INSERT INTO clients DEFAULT VALUES RETURNING id_client INTO v_id_client;
     INSERT INTO user_accounts (id_client, username, full_name, email, phone_number, password_hash)
-    VALUES (v_id_client, p_username, p_full_name, btrim(p_email), p_phone_number, crypt(p_password, gen_salt('bf')))
+    VALUES (v_id_client, p_username, p_full_name, btrim(p_email), p_phone_number, crypt(p_password,
+        gen_salt('bf')))
     RETURNING id_user_account INTO p_id_user_account;
     p_code := new_code();
     INSERT INTO one_time_codes (id_user_account, purpose, code_hash, expires_at)
@@ -33,7 +34,8 @@ BEGIN
     END IF;
     p_code := new_code();
     INSERT INTO one_time_codes (id_user_account, purpose, code_hash, expires_at)
-    VALUES (v_id, 'email_verification', crypt(p_code, gen_salt('bf')), now() + setting('verification_code_lifetime'));
+    VALUES (v_id, 'email_verification', crypt(p_code, gen_salt('bf')),
+        now() + setting('verification_code_lifetime'));
 END $$;
 
 CREATE PROCEDURE verify_email(p_email text, p_code text, INOUT p_verified boolean DEFAULT NULL)
@@ -63,7 +65,8 @@ BEGIN
     VALUES (v_id, 'password_reset', crypt(p_code, gen_salt('bf')), now() + setting('reset_code_lifetime'));
 END $$;
 
-CREATE PROCEDURE reset_password(p_email text, p_code text, p_new_password text, INOUT p_reset boolean DEFAULT NULL)
+CREATE PROCEDURE reset_password(p_email text, p_code text, p_new_password text,
+    INOUT p_reset boolean DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
     v_id bigint;
@@ -74,7 +77,8 @@ BEGIN
     v_id := use_code(p_email, 'password_reset', p_code);
     p_reset := v_id IS NOT NULL;
     IF p_reset THEN
-        UPDATE user_accounts SET password_hash = crypt(p_new_password, gen_salt('bf')) WHERE id_user_account = v_id;
+        UPDATE user_accounts SET password_hash = crypt(p_new_password,
+            gen_salt('bf')) WHERE id_user_account = v_id;
         UPDATE user_sessions SET revoked_at = now() WHERE id_user_account = v_id AND revoked_at IS NULL;
     END IF;
 END $$;
@@ -107,7 +111,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
 BEGIN
-    UPDATE user_accounts SET full_name = p_full_name, phone_number = p_phone_number WHERE id_user_account = v_user;
+    UPDATE user_accounts SET full_name = p_full_name,
+        phone_number = p_phone_number WHERE id_user_account = v_user;
 END $$;
 
 CREATE PROCEDURE change_password(p_token text, p_old_password text, p_new_password text)
@@ -122,7 +127,8 @@ BEGIN
     IF length(p_new_password) < 8 THEN
         PERFORM raise_rule('password_length', 'a password has at least 8 characters');
     END IF;
-    UPDATE user_accounts SET password_hash = crypt(p_new_password, gen_salt('bf')) WHERE id_user_account = v_user;
+    UPDATE user_accounts SET password_hash = crypt(p_new_password,
+        gen_salt('bf')) WHERE id_user_account = v_user;
     UPDATE user_sessions SET revoked_at = now()
     WHERE id_user_account = v_user AND revoked_at IS NULL AND token_hash <> token_hash(p_token);
 END $$;
@@ -147,7 +153,8 @@ END $$;
 CREATE PROCEDURE staff_log_out(p_token text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
-    UPDATE staff_sessions SET revoked_at = now() WHERE token_hash = token_hash(p_token) AND revoked_at IS NULL;
+    UPDATE staff_sessions SET revoked_at = now() WHERE token_hash = token_hash(p_token)
+        AND revoked_at IS NULL;
 END $$;
 
 CREATE PROCEDURE change_staff_password(p_token text, p_old_password text, p_new_password text)
@@ -162,7 +169,8 @@ BEGIN
     IF length(p_new_password) < 8 THEN
         PERFORM raise_rule('password_length', 'a password has at least 8 characters');
     END IF;
-    UPDATE staff_members SET password_hash = crypt(p_new_password, gen_salt('bf')) WHERE id_staff_member = v_staff;
+    UPDATE staff_members SET password_hash = crypt(p_new_password,
+        gen_salt('bf')) WHERE id_staff_member = v_staff;
     UPDATE staff_sessions SET revoked_at = now()
     WHERE id_staff_member = v_staff AND revoked_at IS NULL AND token_hash <> token_hash(p_token);
 END $$;

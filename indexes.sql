@@ -10,4 +10,4 @@ CREATE INDEX idx_access_grants_id_user_group ON access_grants (id_user_group);
 CREATE INDEX idx_group_memberships_id_user_account ON group_memberships (id_user_account);
 CREATE INDEX idx_entry_logs_id_space_occurred_at ON entry_logs (id_space, occurred_at);
 
-COMMIT;
+COMMIT;

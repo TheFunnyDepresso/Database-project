@@ -1,7 +1,3 @@
--- 00_rebuild.sql: drops and recreates the whole public schema. Run as Postgres.
--- Then run: building, client, staff, payment, reservation, access tables, setting_foreign_keys
--- (as coworking_migrator after SET ROLE coworking_owner).
-
 BEGIN;
 
 DO $$
@@ -10,10 +6,10 @@ BEGIN
         CREATE ROLE coworking_owner NOLOGIN;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'coworking_backend') THEN
-        CREATE ROLE coworking_backend LOGIN;   -- set password by hand
+        CREATE ROLE coworking_backend LOGIN;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'coworking_migrator') THEN
-        CREATE ROLE coworking_migrator LOGIN;  -- set password by hand
+        CREATE ROLE coworking_migrator LOGIN;
     END IF;
 END
 $$;
@@ -41,7 +37,6 @@ ALTER ROLE coworking_migrator SET timezone = 'UTC';
 ALTER ROLE coworking_backend  SET search_path = public, pg_catalog;
 ALTER ROLE coworking_migrator SET search_path = public, pg_catalog;
 
--- no IN SCHEMA: a schema-level default can't remove a global one
 ALTER DEFAULT PRIVILEGES FOR ROLE coworking_owner REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE coworking_owner REVOKE USAGE ON TYPES FROM PUBLIC;
 

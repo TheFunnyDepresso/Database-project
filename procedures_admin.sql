@@ -36,12 +36,14 @@ BEGIN
     RETURNING id_floor INTO p_id_floor;
 END $$;
 
-CREATE PROCEDURE add_room(p_token text, p_id_floor bigint, p_room_number text, INOUT p_id_room bigint DEFAULT NULL)
+CREATE PROCEDURE add_room(p_token text, p_id_floor bigint, p_room_number text,
+    INOUT p_id_room bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage',
                                      (SELECT id_building FROM floors WHERE id_floor = p_id_floor));
-    INSERT INTO rooms (id_floor, room_number) VALUES (p_id_floor, p_room_number) RETURNING id_room INTO p_id_room;
+    INSERT INTO rooms (id_floor, room_number) VALUES (p_id_floor,
+        p_room_number) RETURNING id_room INTO p_id_room;
 END $$;
 
 CREATE PROCEDURE add_space_type(p_token text, p_name text, p_description text,
@@ -61,26 +63,32 @@ BEGIN
     UPDATE space_types SET retired_on = p_on WHERE id_space_type = p_id_space_type;
 END $$;
 
-CREATE PROCEDURE add_space(p_token text, p_id_room bigint, p_id_space_type bigint, p_name text, p_capacity integer,
+CREATE PROCEDURE add_space(p_token text, p_id_room bigint, p_id_space_type bigint, p_name text,
+    p_capacity integer,
                            p_tokens_per_minute integer, INOUT p_id_space bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage',
-        (SELECT f.id_building FROM rooms r JOIN floors f ON f.id_floor = r.id_floor WHERE r.id_room = p_id_room));
+        (SELECT f.id_building FROM rooms r
+            JOIN floors f ON f.id_floor = r.id_floor WHERE r.id_room = p_id_room));
     IF (SELECT retired_on FROM space_types WHERE id_space_type = p_id_space_type) <= current_date THEN
         PERFORM raise_rule('space_type_current', format('space type %s is retired', p_id_space_type));
     END IF;
-    INSERT INTO spaces (id_room, id_space_type, name, capacity) VALUES (p_id_room, p_id_space_type, p_name, p_capacity)
+    INSERT INTO spaces (id_room, id_space_type, name, capacity) VALUES (p_id_room, p_id_space_type,
+        p_name, p_capacity)
     RETURNING id_space INTO p_id_space;
     INSERT INTO space_token_costs (id_space, tokens_per_minute, valid_from)
     VALUES (p_id_space, p_tokens_per_minute, current_date);
 END $$;
 
-CREATE PROCEDURE change_space(p_token text, p_id_space bigint, p_name text, p_capacity integer, p_description text)
+CREATE PROCEDURE change_space(p_token text, p_id_space bigint, p_name text, p_capacity integer,
+    p_description text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
-    PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage', space_building(p_id_space));
-    UPDATE spaces SET name = p_name, capacity = p_capacity, description = p_description WHERE id_space = p_id_space;
+    PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage',
+        space_building(p_id_space));
+    UPDATE spaces SET name = p_name, capacity = p_capacity,
+        description = p_description WHERE id_space = p_id_space;
 END $$;
 
 CREATE PROCEDURE retire_place(p_token text, p_kind text, p_id bigint, p_on date)
@@ -148,7 +156,8 @@ BEGIN
     INSERT INTO closed_days (id_building, closed_on, reason) VALUES (p_id_building, p_closed_on, p_reason);
 END $$;
 
-CREATE PROCEDURE mark_out_of_order(p_token text, p_id_space bigint, p_starts_at timestamptz, p_ends_at timestamptz,
+CREATE PROCEDURE mark_out_of_order(p_token text, p_id_space bigint, p_starts_at timestamptz,
+    p_ends_at timestamptz,
                                    p_reason text, INOUT p_id_out_of_order_period bigint DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -160,13 +169,15 @@ BEGIN
     RETURNING id_out_of_order_period INTO p_id_out_of_order_period;
 END $$;
 
-CREATE PROCEDURE end_out_of_order(p_token text, p_id_out_of_order_period bigint, p_ends_at timestamptz DEFAULT NULL)
+CREATE PROCEDURE end_out_of_order(p_token text, p_id_out_of_order_period bigint,
+    p_ends_at timestamptz DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
     v_o out_of_order_periods%ROWTYPE;
 BEGIN
-    SELECT * INTO v_o FROM out_of_order_periods WHERE id_out_of_order_period = p_id_out_of_order_period FOR UPDATE;
+    SELECT * INTO v_o FROM out_of_order_periods
+        WHERE id_out_of_order_period = p_id_out_of_order_period FOR UPDATE;
     PERFORM require_staff_permission(v_staff, 'space.out_of_order', space_building(v_o.id_space));
     IF v_o.ends_at IS NOT NULL AND v_o.ends_at <= now() THEN
         PERFORM raise_rule('out_of_order_open', 'the out of order period has already ended');
@@ -178,7 +189,8 @@ BEGIN
     WHERE id_out_of_order_period = p_id_out_of_order_period;
 END $$;
 
-CREATE PROCEDURE set_space_token_cost(p_token text, p_id_space bigint, p_tokens_per_minute integer, p_valid_from date)
+CREATE PROCEDURE set_space_token_cost(p_token text, p_id_space bigint, p_tokens_per_minute integer,
+    p_valid_from date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space.price', space_building(p_id_space));
@@ -194,7 +206,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'price.manage');
     PERFORM require_today_or_later(p_valid_from);
-    INSERT INTO tier_prices (id_tier, id_currency, price, valid_from) VALUES (p_id_tier, p_id_currency, p_price, p_valid_from)
+    INSERT INTO tier_prices (id_tier, id_currency, price, valid_from) VALUES (p_id_tier, p_id_currency,
+        p_price, p_valid_from)
     ON CONFLICT (id_tier, id_currency, valid_from) DO UPDATE SET price = EXCLUDED.price;
 END $$;
 
@@ -238,12 +251,14 @@ BEGIN
     UPDATE tiers SET retired_on = p_on WHERE id_tier = p_id_tier;
 END $$;
 
-CREATE PROCEDURE add_currency(p_token text, p_id_currency character(3), p_token_price numeric, p_tier_prices jsonb)
+CREATE PROCEDURE add_currency(p_token text, p_id_currency character(3), p_token_price numeric,
+    p_tier_prices jsonb)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'currency.manage');
     INSERT INTO currencies (id_currency) VALUES (p_id_currency);
-    INSERT INTO token_prices (id_currency, price, valid_from) VALUES (p_id_currency, p_token_price, current_date);
+    INSERT INTO token_prices (id_currency, price, valid_from) VALUES (p_id_currency, p_token_price,
+        current_date);
     INSERT INTO tier_prices (id_tier, id_currency, price, valid_from)
     SELECT key::bigint, p_id_currency, value::numeric, current_date FROM jsonb_each_text(p_tier_prices);
 END $$;
@@ -282,7 +297,8 @@ BEGIN
     RETURNING id_staff_role_assignment INTO p_id_staff_role_assignment;
 END $$;
 
-CREATE PROCEDURE end_staff_role(p_token text, p_id_staff_role_assignment bigint, p_ends_at timestamptz DEFAULT NULL)
+CREATE PROCEDURE end_staff_role(p_token text, p_id_staff_role_assignment bigint,
+    p_ends_at timestamptz DEFAULT NULL)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff.manage');
@@ -299,7 +315,8 @@ BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff.manage');
     PERFORM require_today_or_later(p_employed_until);
     UPDATE staff_role_assignments SET ends_at = greatest(starts_at, (p_employed_until + 1)::timestamptz)
-    WHERE id_staff_member = p_id_staff_member AND (ends_at IS NULL OR ends_at > (p_employed_until + 1)::timestamptz);
+    WHERE id_staff_member = p_id_staff_member
+        AND (ends_at IS NULL OR ends_at > (p_employed_until + 1)::timestamptz);
     UPDATE staff_members SET employed_until = p_employed_until WHERE id_staff_member = p_id_staff_member;
 END $$;
 
@@ -326,7 +343,8 @@ END $$;
 CREATE PROCEDURE change_room(p_token text, p_id_room bigint, p_room_number text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
-    PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage', (SELECT f.id_building FROM rooms r
+    PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage',
+        (SELECT f.id_building FROM rooms r
         JOIN floors f ON f.id_floor = r.id_floor WHERE r.id_room = p_id_room));
     UPDATE rooms SET room_number = p_room_number WHERE id_room = p_id_room;
 END $$;
@@ -349,11 +367,13 @@ BEGIN
         WHEN 'floor' THEN
             PERFORM require_staff_permission(v_staff, 'layout.manage',
                                              (SELECT id_building FROM floors WHERE id_floor = p_id));
-            UPDATE floors SET center_x = p_center_x, center_y = p_center_y, id_outline = v_outline WHERE id_floor = p_id;
+            UPDATE floors SET center_x = p_center_x, center_y = p_center_y,
+                id_outline = v_outline WHERE id_floor = p_id;
         WHEN 'room' THEN
             PERFORM require_staff_permission(v_staff, 'layout.manage', (SELECT f.id_building FROM rooms r
                 JOIN floors f ON f.id_floor = r.id_floor WHERE r.id_room = p_id));
-            UPDATE rooms SET center_x = p_center_x, center_y = p_center_y, id_outline = v_outline WHERE id_room = p_id;
+            UPDATE rooms SET center_x = p_center_x, center_y = p_center_y,
+                id_outline = v_outline WHERE id_room = p_id;
         WHEN 'space' THEN
             PERFORM require_staff_permission(v_staff, 'layout.manage', space_building(p_id));
             UPDATE spaces SET center_x = p_center_x, center_y = p_center_y WHERE id_space = p_id;
@@ -381,7 +401,8 @@ BEGIN
     END IF;
     DELETE FROM closed_days WHERE id_building = p_id_building AND closed_on = p_closed_on;
     IF NOT FOUND THEN
-        PERFORM raise_rule('planned_only', format('building %s is not closed on %s', p_id_building, p_closed_on));
+        PERFORM raise_rule('planned_only', format('building %s is not closed on %s', p_id_building,
+            p_closed_on));
     END IF;
 END $$;
 
@@ -406,7 +427,8 @@ CREATE PROCEDURE remove_planned_tier_price(p_token text, p_id_tier bigint, p_id_
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'price.manage');
-    DELETE FROM tier_prices WHERE id_tier = p_id_tier AND id_currency = p_id_currency AND valid_from = p_valid_from;
+    DELETE FROM tier_prices WHERE id_tier = p_id_tier AND id_currency = p_id_currency
+        AND valid_from = p_valid_from;
     PERFORM require_removed(FOUND);
 END $$;
 
@@ -431,7 +453,8 @@ CREATE PROCEDURE remove_planned_opening_hours(p_token text, p_id_building bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'building.manage', p_id_building);
-    DELETE FROM opening_hours WHERE id_building = p_id_building AND weekday = p_weekday AND valid_from = p_valid_from;
+    DELETE FROM opening_hours WHERE id_building = p_id_building AND weekday = p_weekday
+        AND valid_from = p_valid_from;
     PERFORM require_removed(FOUND);
 END $$;
 
@@ -482,7 +505,8 @@ BEGIN
     WHERE id_staff_role = p_id_staff_role;
 END $$;
 
-CREATE PROCEDURE set_staff_role_permission(p_token text, p_id_staff_role bigint, p_code text, p_granted boolean)
+CREATE PROCEDURE set_staff_role_permission(p_token text, p_id_staff_role bigint, p_code text,
+    p_granted boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
     v_permission bigint := (SELECT id_staff_permission FROM staff_permissions WHERE code = p_code);
@@ -495,10 +519,12 @@ BEGIN
         PERFORM raise_rule('admin_has_every_permission', 'the system admin role keeps every permission');
     END IF;
     IF p_granted THEN
-        INSERT INTO staff_role_permissions (id_staff_role, id_staff_permission) VALUES (p_id_staff_role, v_permission)
+        INSERT INTO staff_role_permissions (id_staff_role, id_staff_permission) VALUES (p_id_staff_role,
+            v_permission)
         ON CONFLICT DO NOTHING;
     ELSE
-        DELETE FROM staff_role_permissions WHERE id_staff_role = p_id_staff_role AND id_staff_permission = v_permission;
+        DELETE FROM staff_role_permissions WHERE id_staff_role = p_id_staff_role
+            AND id_staff_permission = v_permission;
     END IF;
 END $$;
 
@@ -507,7 +533,8 @@ CREATE PROCEDURE add_company_role(p_token text, p_name text, p_id_inherits_from_
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'company_role.manage');
-    INSERT INTO company_roles (name, id_inherits_from_company_role) VALUES (p_name, p_id_inherits_from_company_role)
+    INSERT INTO company_roles (name, id_inherits_from_company_role) VALUES (p_name,
+        p_id_inherits_from_company_role)
     RETURNING id_company_role INTO p_id_company_role;
 END $$;
 
@@ -517,14 +544,16 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'company_role.manage');
     IF (SELECT name FROM company_roles WHERE id_company_role = p_id_company_role) IN ('owner', 'employee')
-       AND p_name IS DISTINCT FROM (SELECT name FROM company_roles WHERE id_company_role = p_id_company_role) THEN
+       AND p_name IS DISTINCT FROM (SELECT name FROM company_roles
+           WHERE id_company_role = p_id_company_role) THEN
         PERFORM raise_rule('role_name_kept', 'the owner and employee roles keep their names');
     END IF;
     UPDATE company_roles SET name = p_name, id_inherits_from_company_role = p_id_inherits_from_company_role
     WHERE id_company_role = p_id_company_role;
 END $$;
 
-CREATE PROCEDURE set_company_role_permission(p_token text, p_id_company_role bigint, p_code text, p_granted boolean)
+CREATE PROCEDURE set_company_role_permission(p_token text, p_id_company_role bigint, p_code text,
+    p_granted boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
     v_permission bigint := (SELECT id_company_permission FROM company_permissions WHERE code = p_code);
@@ -559,7 +588,8 @@ BEGIN
         END IF;
     ELSE
         PERFORM require_staff_permission(v_staff, 'currency.manage');
-        IF coalesce((SELECT retired_on FROM currencies WHERE id_currency = p_id_currency) > current_date, true) THEN
+        IF coalesce((SELECT retired_on FROM currencies WHERE id_currency = p_id_currency) > current_date,
+            true) THEN
             PERFORM raise_rule('grandfathered_kind', format('currency %s is not retired', p_id_currency));
         END IF;
     END IF;
@@ -593,11 +623,13 @@ BEGIN
         UPDATE companies SET status = 'blocked' WHERE id_client = p_id_client AND status <> 'blocked';
     END IF;
     IF NOT FOUND THEN
-        PERFORM raise_rule('client_blockable', format('client %s is already blocked or unknown', p_id_client));
+        PERFORM raise_rule('client_blockable', format('client %s is already blocked or unknown',
+            p_id_client));
     END IF;
     INSERT INTO block_records (id_staff_member, id_client, action, cause)
     VALUES (p_id_staff_member, p_id_client, 'block', p_cause);
-    UPDATE single_reservations s SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'client blocked',
+    UPDATE single_reservations s SET status = 'cancelled', cancelled_at = now(),
+        cancel_reason = 'client blocked',
            id_cancelled_by_staff_member = p_id_staff_member
     FROM reservations r
     WHERE r.id_reservation = s.id_reservation AND r.id_client = p_id_client
@@ -607,7 +639,8 @@ BEGIN
     WHERE r.id_reservation = p.id_reservation AND r.id_client = p_id_client AND p.status <> 'ended';
     UPDATE subscriptions SET ends_at = now(), end_reason = 'client_blocked'
     WHERE id_client = p_id_client AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now());
-    UPDATE payments SET status = 'failed' WHERE status = 'pending' AND payment_client(id_payment) = p_id_client;
+    UPDATE payments SET status = 'failed' WHERE status = 'pending'
+        AND payment_client(id_payment) = p_id_client;
     IF v_user IS NOT NULL THEN
         UPDATE user_sessions SET revoked_at = now() WHERE id_user_account = v_user AND revoked_at IS NULL;
         UPDATE access_tokens SET revoked_at = now() WHERE id_user_account = v_user AND revoked_at IS NULL;
@@ -623,7 +656,8 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
                   WHERE m.id_company = c.id_company AND u.id_client = p_id_client
                     AND membership_current(m.id_membership, current_date)
                     AND membership_role_at(m.id_membership, now()) = owner_role())
-      AND NOT EXISTS (SELECT 1 FROM memberships m JOIN user_accounts u ON u.id_user_account = m.id_user_account
+      AND NOT EXISTS (SELECT 1 FROM memberships m
+          JOIN user_accounts u ON u.id_user_account = m.id_user_account
                       WHERE m.id_company = c.id_company AND u.status = 'active' AND u.id_client <> p_id_client
                         AND membership_current(m.id_membership, current_date)
                         AND membership_role_at(m.id_membership, now()) = owner_role());
@@ -703,4 +737,4 @@ BEGIN
     END IF;
 END $$;
 
-COMMIT;
+COMMIT;
