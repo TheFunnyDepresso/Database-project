@@ -3,7 +3,7 @@ BEGIN TRANSACTION;
 CREATE PROCEDURE create_company(p_token text, p_name text, p_billing_data text, p_email text,
     p_phone_number text,
                                 INOUT p_id_company bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_id_client bigint;
@@ -21,7 +21,7 @@ END $$;
 
 CREATE PROCEDURE invite_member(p_token text, p_id_company bigint, p_email text, p_id_company_role bigint,
                                INOUT p_id_invitation bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_recipient bigint;
@@ -41,7 +41,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE answer_invitation(p_token text, p_id_invitation bigint, p_accept boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_inv invitations%ROWTYPE;
@@ -65,7 +65,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE remove_member(p_token text, p_id_membership bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_m memberships%ROWTYPE;
@@ -93,7 +93,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE set_member_role(p_token text, p_id_membership bigint, p_id_company_role bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_company bigint := (SELECT id_company FROM memberships WHERE id_membership = p_id_membership);
@@ -110,7 +110,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE transfer_ownership(p_token text, p_id_company bigint, p_id_new_owner_membership bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_own bigint := current_membership(v_user, p_id_company);
@@ -128,7 +128,7 @@ END $$;
 
 CREATE PROCEDURE create_user_group(p_token text, p_id_company bigint, p_name text,
                                    INOUT p_id_user_group bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
 BEGIN
@@ -138,7 +138,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE add_group_member(p_token text, p_id_user_group bigint, p_id_user_account bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
 BEGIN
@@ -149,7 +149,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE remove_group_member(p_token text, p_id_group_membership bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
 BEGIN
@@ -163,7 +163,7 @@ END $$;
 CREATE PROCEDURE request_reservation(p_token text, p_id_company bigint, p_id_space bigint,
                                      p_starts_at timestamptz, p_ends_at timestamptz,
                                      INOUT p_id_request bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_problem record;
@@ -184,7 +184,7 @@ END $$;
 
 CREATE FUNCTION company_reservation_covering(p_id_company bigint, p_id_space bigint,
                                              p_starts_at timestamptz, p_ends_at timestamptz) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT r.id_reservation FROM single_reservations s
         JOIN reservations r ON r.id_reservation = s.id_reservation
     WHERE r.id_client = (SELECT id_client FROM companies WHERE id_company = p_id_company)
@@ -196,7 +196,7 @@ $$;
 CREATE PROCEDURE request_access(p_token text, p_id_company bigint, p_id_space bigint,
                                 p_starts_at timestamptz, p_ends_at timestamptz, p_id_user_group bigint,
                                 INOUT p_id_request bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
 BEGIN
@@ -223,7 +223,7 @@ END $$;
 CREATE PROCEDURE change_company(p_token text, p_id_company bigint, p_name text, p_billing_data text,
     p_email text,
                                 p_phone_number text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_company_permission(start_user_session(p_token), p_id_company, 'company.manage');
     UPDATE companies SET name = p_name, billing_data = p_billing_data, email = btrim(p_email),
@@ -232,7 +232,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE rename_user_group(p_token text, p_id_user_group bigint, p_name text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_company_permission(start_user_session(p_token), (SELECT id_company FROM user_groups
                                                                      WHERE id_user_group = p_id_user_group),

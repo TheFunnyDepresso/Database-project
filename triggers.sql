@@ -1,7 +1,7 @@
 BEGIN TRANSACTION;
 
 CREATE FUNCTION trg_one_subtype_per_client() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP IN ('INSERT', 'UPDATE') THEN
         PERFORM check_client_subtype(NEW.id_client);
@@ -21,7 +21,7 @@ CREATE CONSTRAINT TRIGGER one_subtype_per_client AFTER INSERT OR UPDATE OF id_cl
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_client();
 
 CREATE FUNCTION trg_one_subtype_per_reservation() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP IN ('INSERT', 'UPDATE') THEN
         PERFORM check_reservation_subtype(NEW.id_reservation);
@@ -42,7 +42,7 @@ CREATE CONSTRAINT TRIGGER one_subtype_per_reservation
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_reservation();
 
 CREATE FUNCTION trg_one_subtype_per_request() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP IN ('INSERT', 'UPDATE') THEN
         PERFORM check_request_subtype(NEW.id_request);
@@ -63,7 +63,7 @@ CREATE CONSTRAINT TRIGGER one_subtype_per_request
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_one_subtype_per_request();
 
 CREATE FUNCTION trg_invoice_has_items() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP IN ('INSERT', 'UPDATE') THEN
         PERFORM check_invoice_items(NEW.id_invoice);
@@ -80,14 +80,14 @@ CREATE CONSTRAINT TRIGGER invoice_has_items AFTER UPDATE OF id_invoice OR DELETE
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_invoice_has_items();
 
 CREATE FUNCTION trg_owner_from_company() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM check_company_owner(NEW.id_company);
     RETURN NULL;
 END $$;
 
 CREATE FUNCTION trg_owner_from_membership() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NOT membership_has_owner_role(OLD.id_membership) THEN
         RETURN NULL;
@@ -100,7 +100,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_owner_from_membership_role() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_id_membership bigint := CASE WHEN TG_OP = 'DELETE' THEN OLD.id_membership ELSE NEW.id_membership END;
 BEGIN
@@ -129,14 +129,14 @@ CREATE CONSTRAINT TRIGGER one_owner_per_company
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_owner_from_membership_role();
 
 CREATE FUNCTION trg_system_admin_from_role() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM check_system_admin();
     RETURN NULL;
 END $$;
 
 CREATE FUNCTION trg_system_admin_from_assignment() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF OLD.id_staff_role = system_admin_role()
        OR (TG_OP = 'UPDATE' AND NEW.id_staff_role = system_admin_role()) THEN
@@ -146,7 +146,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_system_admin_from_staff_member() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF EXISTS (SELECT 1 FROM staff_role_assignments
                WHERE id_staff_member = OLD.id_staff_member AND id_staff_role = system_admin_role()) THEN
@@ -166,7 +166,7 @@ CREATE CONSTRAINT TRIGGER one_system_admin
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_system_admin_from_staff_member();
 
 CREATE FUNCTION trg_currency_has_prices() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_TABLE_NAME = 'currencies' THEN
         PERFORM check_currency_prices(NEW.id_currency);
@@ -177,7 +177,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_tier_has_prices() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_TABLE_NAME = 'tiers' THEN
         PERFORM check_tier_prices(NEW.id_tier);
@@ -199,7 +199,7 @@ CREATE CONSTRAINT TRIGGER tier_has_prices AFTER UPDATE OF id_currency, id_tier O
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_tier_has_prices();
 
 CREATE FUNCTION trg_subscription_start() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NEW.starts_at <> now() THEN
         PERFORM raise_rule('subscription_starts_now',
@@ -213,7 +213,7 @@ CREATE TRIGGER trg_subscription_start BEFORE INSERT ON subscriptions
     FOR EACH ROW EXECUTE FUNCTION trg_subscription_start();
 
 CREATE FUNCTION trg_period_grid() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_sub subscriptions%ROWTYPE;
     v_pay payments%ROWTYPE;
@@ -241,7 +241,7 @@ CREATE TRIGGER trg_period_grid BEFORE INSERT ON subscription_periods
     FOR EACH ROW EXECUTE FUNCTION trg_period_grid();
 
 CREATE FUNCTION trg_check_time_zone() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = NEW.time_zone
                    AND extract(minute FROM utc_offset) = 0 AND extract(second FROM utc_offset) = 0) THEN
@@ -266,7 +266,7 @@ CREATE TRIGGER trg_check_time_zone BEFORE INSERT OR UPDATE OF time_zone ON build
     FOR EACH ROW EXECUTE FUNCTION trg_check_time_zone();
 
 CREATE FUNCTION trg_no_company_role_cycle() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NEW.id_inherits_from_company_role IS NOT NULL AND EXISTS (
         WITH RECURSIVE up AS (
@@ -282,7 +282,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_no_staff_role_cycle() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NEW.id_inherits_from_staff_role IS NOT NULL AND EXISTS (
         WITH RECURSIVE up AS (
@@ -303,7 +303,7 @@ CREATE TRIGGER trg_no_role_cycle BEFORE INSERT OR UPDATE OF id_inherits_from_sta
     FOR EACH ROW EXECUTE FUNCTION trg_no_staff_role_cycle();
 
 CREATE FUNCTION trg_status_transition() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_start text[];
     v_moves text[];
@@ -360,7 +360,7 @@ CREATE TRIGGER trg_status_transition BEFORE INSERT OR UPDATE OF status ON period
     FOR EACH ROW EXECUTE FUNCTION trg_status_transition();
 
 CREATE FUNCTION trg_booking_path() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_company bigint := client_company(NEW.id_client);
 BEGIN
@@ -392,7 +392,7 @@ CREATE TRIGGER trg_booking_path BEFORE INSERT ON reservations
     FOR EACH ROW EXECUTE FUNCTION trg_booking_path();
 
 CREATE FUNCTION trg_reservation_kept() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF (NEW.id_client, NEW.id_reservation_request, NEW.id_made_by_membership, NEW.created_at)
        IS DISTINCT FROM (OLD.id_client, OLD.id_reservation_request, OLD.id_made_by_membership,
@@ -407,7 +407,7 @@ CREATE TRIGGER trg_reservation_kept BEFORE UPDATE ON reservations
     FOR EACH ROW EXECUTE FUNCTION trg_reservation_kept();
 
 CREATE FUNCTION trg_booking_member() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_res reservations%ROWTYPE;
 BEGIN
@@ -435,7 +435,7 @@ CREATE TRIGGER trg_booking_member BEFORE INSERT ON periodic_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_booking_member();
 
 CREATE FUNCTION trg_repeat_match() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NEW.id_periodic_reservation IS NULL THEN
         RETURN NEW;
@@ -478,7 +478,7 @@ CREATE TRIGGER trg_repeat_match BEFORE INSERT OR UPDATE OF starts_at, ends_at,
     FOR EACH ROW EXECUTE FUNCTION trg_repeat_match();
 
 CREATE FUNCTION trg_request_space() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP = 'UPDATE' AND NEW.id_space <> OLD.id_space THEN
         PERFORM raise_rule('space_kept', 'the space of a reservation never changes');
@@ -497,7 +497,7 @@ CREATE TRIGGER trg_request_space BEFORE INSERT OR UPDATE OF id_space ON periodic
     FOR EACH ROW EXECUTE FUNCTION trg_request_space();
 
 CREATE FUNCTION trg_grant_source() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_res reservations%ROWTYPE;
     v_company bigint;
@@ -543,7 +543,7 @@ CREATE TRIGGER trg_grant_source BEFORE INSERT ON access_grants
     FOR EACH ROW EXECUTE FUNCTION trg_grant_source();
 
 CREATE FUNCTION trg_booking_check_single() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NEW.status IN ('confirmed', 'unpaid') THEN
         PERFORM check_single_booking(NEW.id_space, NEW.starts_at, NEW.ends_at,
@@ -553,7 +553,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_booking_check_periodic() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_space bigint := NEW.id_space;
     v_hours opening_hours%ROWTYPE;
@@ -587,7 +587,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_booking_check_request() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_rr reservation_requests%ROWTYPE;
 BEGIN
@@ -610,7 +610,7 @@ CREATE TRIGGER trg_booking_check BEFORE UPDATE OF status ON requests
     FOR EACH ROW EXECUTE FUNCTION trg_booking_check_request();
 
 CREATE FUNCTION trg_space_unavailable() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_TABLE_NAME = 'out_of_order_periods' THEN
         PERFORM 1 FROM spaces WHERE id_space = NEW.id_space FOR UPDATE;
@@ -636,7 +636,7 @@ CREATE TRIGGER trg_space_unavailable AFTER INSERT OR UPDATE ON closed_days
     FOR EACH ROW EXECUTE FUNCTION trg_space_unavailable();
 
 CREATE FUNCTION trg_allowance() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_client bigint := (SELECT id_client FROM reservations WHERE id_reservation = NEW.id_reservation);
 BEGIN
@@ -655,7 +655,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_cancel_return() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_spent integer;
 BEGIN
@@ -683,7 +683,7 @@ CREATE TRIGGER trg_cancel_return AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_cancel_return();
 
 CREATE FUNCTION trg_payment_result() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_sub subscriptions%ROWTYPE;
 BEGIN
@@ -713,7 +713,7 @@ CREATE TRIGGER trg_payment_result AFTER UPDATE OF status ON payments
     FOR EACH ROW EXECUTE FUNCTION trg_payment_result();
 
 CREATE FUNCTION trg_token_entry_amount() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_single single_reservations%ROWTYPE;
     v_total integer;
@@ -741,7 +741,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_token_balance() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     UPDATE clients SET token_balance = token_balance + NEW.token_change
     WHERE id_client = coalesce(
@@ -758,7 +758,7 @@ CREATE TRIGGER trg_token_balance AFTER INSERT ON token_balance_entries
     FOR EACH ROW EXECUTE FUNCTION trg_token_balance();
 
 CREATE FUNCTION trg_price_snapshot() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_price numeric(12,2);
 BEGIN
@@ -780,7 +780,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_period_snapshot_frozen() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF (NEW.id_subscription, NEW.id_payment, NEW.starts_at, NEW.price_charged)
        IS DISTINCT FROM (OLD.id_subscription, OLD.id_payment, OLD.starts_at, OLD.price_charged) THEN
@@ -795,7 +795,7 @@ CREATE TRIGGER trg_period_snapshot_frozen BEFORE UPDATE ON subscription_periods
     FOR EACH ROW EXECUTE FUNCTION trg_period_snapshot_frozen();
 
 CREATE FUNCTION trg_payment_matches_item() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_purchase token_purchases%ROWTYPE;
     v_sub subscriptions%ROWTYPE;
@@ -833,7 +833,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_payment_update() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         PERFORM raise_rule('payment_kept', 'payments are never deleted');
@@ -854,7 +854,7 @@ CREATE TRIGGER trg_payment_update BEFORE UPDATE OR DELETE ON payments
     FOR EACH ROW EXECUTE FUNCTION trg_payment_update();
 
 CREATE FUNCTION trg_dated_values_frozen() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF OLD.valid_from <= current_date OR (TG_OP = 'UPDATE' AND NEW.valid_from <= current_date) THEN
         PERFORM raise_rule('dated_values_frozen',
@@ -865,7 +865,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_retired_currency() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF currency_retired(NEW.id_currency, current_date) THEN
         PERFORM raise_rule('currency_not_retired', format('%s is retired', NEW.id_currency));
@@ -895,7 +895,7 @@ CREATE TRIGGER trg_retired_currency BEFORE INSERT ON staff_payments
     FOR EACH ROW EXECUTE FUNCTION trg_retired_currency();
 
 CREATE FUNCTION trg_invoice_payments() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF payment_client(NEW.id_payment) <> (SELECT id_client FROM invoices
         WHERE id_invoice = NEW.id_invoice) THEN
@@ -914,7 +914,7 @@ CREATE TRIGGER trg_invoice_payments BEFORE INSERT OR UPDATE ON invoice_items
     FOR EACH ROW EXECUTE FUNCTION trg_invoice_payments();
 
 CREATE FUNCTION trg_invoice_frozen() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.issued_at <> now() THEN
@@ -933,7 +933,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION trg_invoice_items_frozen() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP IN ('UPDATE', 'DELETE')
        AND (SELECT issued_at FROM invoices WHERE id_invoice = OLD.id_invoice) <> now() THEN
@@ -955,14 +955,14 @@ CREATE TRIGGER trg_invoice_items_frozen BEFORE INSERT OR UPDATE OR DELETE ON inv
     FOR EACH ROW EXECUTE FUNCTION trg_invoice_items_frozen();
 
 CREATE FUNCTION trg_append_only() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM raise_rule('append_only', format('rows of %s are never changed or deleted', TG_TABLE_NAME));
     RETURN NULL;
 END $$;
 
 CREATE FUNCTION trg_no_delete() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM raise_rule('no_delete', format('rows of %s are never deleted', TG_TABLE_NAME));
     RETURN NULL;
@@ -982,7 +982,7 @@ CREATE TRIGGER trg_no_delete BEFORE DELETE ON settings
     FOR EACH ROW EXECUTE FUNCTION trg_no_delete();
 
 CREATE FUNCTION trg_overdue_cleared() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF OLD.status = 'unpaid' AND NEW.status = 'confirmed' AND NEW.id_periodic_reservation IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM single_reservations
@@ -998,7 +998,7 @@ CREATE TRIGGER trg_overdue_cleared AFTER UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_overdue_cleared();
 
 CREATE FUNCTION trg_status_changed_at() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP = 'INSERT' OR NEW.status IS DISTINCT FROM OLD.status THEN
         NEW.status_changed_at := now();
@@ -1012,7 +1012,7 @@ CREATE TRIGGER trg_status_changed_at BEFORE INSERT OR UPDATE ON periodic_reserva
     FOR EACH ROW EXECUTE FUNCTION trg_status_changed_at();
 
 CREATE FUNCTION trg_repeat_expiry() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NEW.status = 'expired' AND OLD.status IS DISTINCT FROM 'expired' AND NEW.starts_at > now()
         AND NOT EXISTS (
@@ -1031,7 +1031,7 @@ CREATE TRIGGER trg_repeat_expiry BEFORE UPDATE OF status ON single_reservations
     FOR EACH ROW EXECUTE FUNCTION trg_repeat_expiry();
 
 CREATE FUNCTION trg_expiry_ends_periodic() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NOT (OLD.status = 'unpaid' AND NEW.status = 'expired') THEN
         RETURN NULL;
@@ -1051,7 +1051,7 @@ CREATE TRIGGER trg_expiry_ends_periodic AFTER UPDATE OF status ON single_reserva
     FOR EACH ROW EXECUTE FUNCTION trg_expiry_ends_periodic();
 
 CREATE FUNCTION trg_change_history() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_old jsonb := CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END;
     v_new jsonb := CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END;
@@ -1135,7 +1135,7 @@ CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON company_ro
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('id_company_role', 'id_company_permission');
 
 CREATE FUNCTION trg_single_cost() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_rate integer;
 BEGIN
@@ -1164,7 +1164,7 @@ CREATE TRIGGER trg_single_cost BEFORE INSERT OR UPDATE OF starts_at, ends_at, to
     FOR EACH ROW EXECUTE FUNCTION trg_single_cost();
 
 CREATE FUNCTION trg_single_tokens_paid() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_TABLE_NAME = 'single_reservations' THEN
         PERFORM check_single_tokens(NEW.id_single_reservation);
@@ -1181,7 +1181,7 @@ CREATE CONSTRAINT TRIGGER single_tokens_paid AFTER INSERT ON token_balance_entri
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_single_tokens_paid();
 
 CREATE FUNCTION trg_single_finished() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NEW.status = 'completed' AND NEW.status IS DISTINCT FROM OLD.status
        AND NEW.ends_at > now() THEN
@@ -1195,7 +1195,7 @@ CREATE TRIGGER trg_single_finished BEFORE UPDATE OF status ON single_reservation
     FOR EACH ROW EXECUTE FUNCTION trg_single_finished();
 
 CREATE FUNCTION trg_subscription_kept() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP = 'UPDATE' AND (NEW.starts_at, NEW.id_client, NEW.id_tier, NEW.id_currency, NEW.period_length)
        IS DISTINCT FROM (OLD.starts_at, OLD.id_client, OLD.id_tier, OLD.id_currency, OLD.period_length) THEN
@@ -1214,7 +1214,7 @@ CREATE TRIGGER trg_subscription_kept BEFORE INSERT OR UPDATE ON subscriptions
     FOR EACH ROW EXECUTE FUNCTION trg_subscription_kept();
 
 CREATE FUNCTION trg_access_token_lifetime() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.expires_at <> NEW.issued_at + setting('access_token_lifetime') THEN
@@ -1235,7 +1235,7 @@ CREATE TRIGGER trg_access_token_lifetime BEFORE INSERT OR UPDATE ON access_token
     FOR EACH ROW EXECUTE FUNCTION trg_access_token_lifetime();
 
 CREATE FUNCTION trg_code_lifetime() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_lifetime interval;
 BEGIN
@@ -1259,7 +1259,7 @@ CREATE TRIGGER trg_code_lifetime BEFORE INSERT OR UPDATE ON one_time_codes
     FOR EACH ROW EXECUTE FUNCTION trg_code_lifetime();
 
 CREATE FUNCTION trg_group_member_in_company() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM user_groups g JOIN memberships m ON m.id_company = g.id_company
                    WHERE g.id_user_group = NEW.id_user_group AND m.id_user_account = NEW.id_user_account
@@ -1277,7 +1277,7 @@ CREATE TRIGGER trg_group_member_in_company BEFORE INSERT OR UPDATE OF id_user_gr
     FOR EACH ROW EXECUTE FUNCTION trg_group_member_in_company();
 
 CREATE FUNCTION trg_invitation_not_member() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF EXISTS (SELECT 1 FROM memberships m JOIN user_accounts u ON u.id_user_account = m.id_user_account
                WHERE m.id_company = NEW.id_company AND membership_current(m.id_membership, current_date)
@@ -1291,7 +1291,7 @@ CREATE TRIGGER trg_invitation_not_member BEFORE INSERT ON invitations
     FOR EACH ROW EXECUTE FUNCTION trg_invitation_not_member();
 
 CREATE FUNCTION trg_setting_kept() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NEW.code IS DISTINCT FROM OLD.code THEN
         PERFORM raise_rule('setting_kept', 'only the value and description of a setting change');
@@ -1305,7 +1305,7 @@ CREATE TRIGGER trg_change_history AFTER INSERT OR UPDATE OR DELETE ON settings
     FOR EACH ROW EXECUTE FUNCTION trg_change_history('code');
 
 CREATE FUNCTION trg_admin_gets_permission() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF TG_TABLE_NAME = 'staff_permissions' THEN
         INSERT INTO staff_role_permissions (id_staff_role, id_staff_permission)
@@ -1325,7 +1325,7 @@ CREATE TRIGGER trg_admin_gets_permission AFTER INSERT OR UPDATE OF name ON staff
     FOR EACH ROW WHEN (NEW.name = 'system admin') EXECUTE FUNCTION trg_admin_gets_permission();
 
 CREATE FUNCTION trg_admin_keeps_permissions() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF OLD.id_staff_role = system_admin_role()
        AND EXISTS (SELECT 1 FROM staff_permissions WHERE id_staff_permission = OLD.id_staff_permission)
@@ -1342,7 +1342,7 @@ CREATE CONSTRAINT TRIGGER admin_keeps_permissions AFTER UPDATE OR DELETE ON staf
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_admin_keeps_permissions();
 
 CREATE FUNCTION trg_lead_longer_than_grace() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF (SELECT value FROM settings WHERE code = 'repeat_lead_time')
        <= (SELECT value FROM settings WHERE code = 'repeat_grace') THEN

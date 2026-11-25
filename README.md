@@ -2,7 +2,7 @@
 
 A PostgreSQL 16 database for a coworking business: buildings and spaces, individual and company clients, subscriptions, tokens, single and weekly reservations, access grants, door entries, staff, invoices and scheduled jobs. All business rules live in the database (constraints, triggers and procedures). The backend only calls the procedures and read functions documented in [docs/](docs/README.md).
 
-Status: implementation steps 1 to 18 are done. Still to come: step 19 (grants for the backend role), step 20 (seed data), and steps 21 and 22 (sample data and performance checks).
+Status: implementation steps 1 to 19 are done. Still to come: step 20 (seed data), step 21 (data dictionary) and step 22 (sample data and performance checks).
 
 ## What you need
 
@@ -18,14 +18,25 @@ Status: implementation steps 1 to 18 are done. Still to come: step 19 (grants fo
 | --- | --- | --- |
 | coworking_owner | no | Owns every table, function and procedure |
 | coworking_migrator | yes | Runs the build scripts, acting as coworking_owner |
-| coworking_backend | yes | The application (gets EXECUTE on the procedures in step 19) |
+| coworking_backend | yes | The application: runs the procedures and read functions, nothing else |
 
-Give the two login roles passwords once, as a superuser:
+Give the two login roles passwords once, after the first build, by connecting as `postgres` with psql:
 
-```sql
-ALTER ROLE coworking_migrator PASSWORD 'choose-one';
-ALTER ROLE coworking_backend PASSWORD 'choose-another';
 ```
+\password coworking_migrator
+\password coworking_backend
+```
+
+psql asks for each password and sends only its hash, so no password is ever written in a file, the shell history or the server log. Passwords are never kept in this repository.
+
+What each role can do (set by `00_rebuild.sql` and `grants.sql`):
+
+- coworking_owner owns every object and can't log in. None of the three roles is a superuser or can create databases, roles or replication connections, or bypass row security.
+- coworking_migrator can do nothing by itself: it doesn't inherit the owner's rights, so every script must run with `SET ROLE coworking_owner` (or `PGOPTIONS='-c role=coworking_owner'`). A script run without it fails at its first statement.
+- coworking_backend can run every procedure and read function (the SECURITY DEFINER routines documented in [docs/](docs/README.md)) and nothing else: no rights on any table, sequence, helper function or pgcrypto function, no CREATE and no temporary tables. It has at most 50 connections, `statement_timeout = 30s` and `idle_in_transaction_session_timeout = 60s`.
+- Only coworking_backend, coworking_migrator and superusers can connect to the database; PUBLIC can't connect or make temporary tables. Any other login you use on this database needs `GRANT CONNECT` from a superuser.
+
+`grants.sql` ends with a check that stops the build if anything here is off, for example an object not owned by coworking_owner or a right the backend shouldn't have.
 
 The database and both login roles run in UTC.
 
@@ -56,9 +67,22 @@ Run the files in this order. Each file runs in its own transaction, so stop at t
 | 17 | read_functions.sql | coworking_migrator with role coworking_owner |
 | 18 | jobs.sql | coworking_migrator with role coworking_owner |
 | 19 | indexes.sql | coworking_migrator with role coworking_owner |
-| 20 | jobs_schedule.sql | postgres, in the pg_cron database (optional) |
+| 20 | grants.sql | coworking_migrator with role coworking_owner |
+| 21 | jobs_schedule.sql | postgres, in the pg_cron database (optional) |
 
 "With role coworking_owner" means the session runs `SET ROLE coworking_owner;` first, so the objects belong to the owner role.
+
+### Passwords for the build
+
+The build logs in as `postgres` once and as `coworking_migrator` for every other file, so put both passwords in a password file and psql won't ask each time. On Windows the file is `%APPDATA%\postgresql\pgpass.conf`, elsewhere `~/.pgpass` (only you may read it: `chmod 600 ~/.pgpass`). One line per login, `host:port:database:user:password`:
+
+```
+localhost:5432:coworking:postgres:<postgres password>
+localhost:5432:coworking:coworking_migrator:<migrator password>
+localhost:5432:coworking:coworking_backend:<backend password>
+```
+
+The very first build runs before the migrator has a password: run `00_rebuild.sql` as postgres, set the passwords with `\password` (see Roles), then run the rest.
 
 ### With psql (Linux, macOS, Git Bash)
 
@@ -68,7 +92,7 @@ psql -U postgres -v ON_ERROR_STOP=1 -f 00_rebuild.sql
 for f in settings_tables building_tables client_tables staff_tables payment_tables \
          reservation_tables access_tables setting_foreign_keys functions triggers \
          procedures_accounts procedures_companies procedures_billing procedures_bookings \
-         procedures_admin read_functions jobs indexes; do
+         procedures_admin read_functions jobs indexes grants; do
   PGOPTIONS='-c role=coworking_owner' psql -U coworking_migrator -v ON_ERROR_STOP=1 -f "$f.sql" || break
 done
 psql -U postgres -v ON_ERROR_STOP=1 -f jobs_schedule.sql
@@ -82,7 +106,7 @@ psql -U postgres -v ON_ERROR_STOP=1 -f 00_rebuild.sql
 $files = "settings_tables","building_tables","client_tables","staff_tables","payment_tables",
          "reservation_tables","access_tables","setting_foreign_keys","functions","triggers",
          "procedures_accounts","procedures_companies","procedures_billing","procedures_bookings",
-         "procedures_admin","read_functions","jobs","indexes"
+         "procedures_admin","read_functions","jobs","indexes","grants"
 $env:PGOPTIONS = "-c role=coworking_owner"
 foreach ($f in $files) { psql -U coworking_migrator -v ON_ERROR_STOP=1 -f "$f.sql"; if ($LASTEXITCODE -ne 0) { break } }
 Remove-Item Env:PGOPTIONS
@@ -92,7 +116,7 @@ Remove-Item Env:PGOPTIONS
 
 1. Make two data sources for the same database: one as `postgres`, one as `coworking_migrator`. On the migrator source, open Options and set the startup script to `SET ROLE coworking_owner;`.
 2. Run `00_rebuild.sql` on the `postgres` source.
-3. Run steps 2 to 19 from the table above, one file at a time and in that order, on the migrator source (right-click the file, then Run).
+3. Run steps 2 to 20 from the table above, one file at a time and in that order, on the migrator source (right-click the file, then Run).
 4. Optionally run `jobs_schedule.sql` on the `postgres` source.
 
 ### Check the build
@@ -181,7 +205,7 @@ docker run -d --name coworking-db -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e 
 
 ### Without pg_cron
 
-The backend runs `CALL run_jobs();` every 15 minutes as a trusted role.
+The backend runs `CALL run_jobs();` every 15 minutes from trusted code. Each job handles a limited batch, so a run stays well inside the backend's 30-second statement timeout.
 
 ## Settings
 
@@ -203,7 +227,7 @@ INSERT INTO schema_versions (version, description) VALUES (2, 'Add spaces.note')
 COMMIT;
 ```
 
-The undo script does the opposite and deletes the version row, guarded the same way with `schema_version() = 2`. Run migrations as `coworking_migrator` with `SET ROLE coworking_owner`, like the build.
+The undo script does the opposite and deletes the version row, guarded the same way with `schema_version() = 2`. Run migrations as `coworking_migrator` with `SET ROLE coworking_owner`, like the build, and run `grants.sql` again after every migration: it gives the backend EXECUTE on any new procedure or read function and checks the rights again. It is safe to run any number of times.
 
 ## Operations
 
@@ -247,6 +271,7 @@ find /backups -name 'coworking_*.dump.gpg' -mtime +7 -delete
 | read_functions.sql | Read functions: public catalog lists, client reads and staff reads |
 | jobs.sql | Scheduled jobs and run_jobs |
 | indexes.sql | Lookup indexes |
+| grants.sql | Rights of the backend and the check of every role's rights |
 | jobs_schedule.sql | pg_cron schedule (optional) |
 | docs/ | Backend reference: every procedure, read function and job, errors, permissions |
 | tests/ | Test files, their expected errors and the runner |

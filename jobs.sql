@@ -1,7 +1,7 @@
 BEGIN TRANSACTION;
 
 CREATE PROCEDURE bill_due_periods(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v record;
 BEGIN
@@ -28,7 +28,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE fail_stale_payments(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v record;
 BEGIN
@@ -46,7 +46,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE expire_unpaid_repeats(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v record;
     v_n integer;
@@ -78,7 +78,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE create_due_repeats(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v record;
 BEGIN
@@ -101,7 +101,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE end_finished_periodics(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v record;
 BEGIN
@@ -121,7 +121,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE complete_past_reservations(p_limit integer DEFAULT 5000, INOUT p_count integer DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     UPDATE single_reservations SET status = 'completed'
     WHERE id_single_reservation IN (SELECT id_single_reservation FROM single_reservations
@@ -131,7 +131,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE delete_unverified_accounts(p_limit integer DEFAULT 500, INOUT p_count integer DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v record;
 BEGIN
@@ -155,7 +155,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE run_jobs(INOUT p_summary text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_billed integer;
     v_failed integer;

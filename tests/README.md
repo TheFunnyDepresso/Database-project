@@ -26,6 +26,7 @@ The runner needs:
 - `psql` on the path;
 - the roles from `00_rebuild.sql` (the first build creates them);
 - `postgres` as superuser, because the tests insert reference data directly and some move dates back with `session_replication_role`.
+- the passwords of `postgres`, `coworking_migrator` and `coworking_backend` in a password file: the runner builds as postgres and coworking_migrator before every test, and t27 also logs in as coworking_backend with `\c`. The main README (Passwords for the build) shows the file; use your test database's name in it, for example `localhost:5432:coworking_test:coworking_backend:<password>`.
 
 After a change that is meant to change the results, check the new output and record it as expected:
 
@@ -60,3 +61,4 @@ In DataGrip, run the file on the `postgres` data source. The `\gset`, `\set` and
 | t24 | The jobs, invitations of verified accounts, grandfathered subscriptions, settings and run_jobs |
 | t25 | Change history of deletes and of role tables, schema_version |
 | t26 | Read functions: public catalog, client reads, staff reads, grants on cancelled reservations, opening hours on a later date, hidden history columns |
+| t27 | Rights: what coworking_backend can and can't do, the migrator without SET ROLE, timeouts, and the grants check stopping a wrong build |

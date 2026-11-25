@@ -1,13 +1,13 @@
 BEGIN TRANSACTION;
 
 CREATE FUNCTION raise_rule(p_rule text, p_detail text) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     RAISE EXCEPTION '%: %', p_rule, p_detail USING ERRCODE = 'integrity_constraint_violation';
 END $$;
 
 CREATE FUNCTION check_client_subtype(p_id_client bigint) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_count integer;
 BEGIN
@@ -24,7 +24,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION check_reservation_subtype(p_id_reservation bigint) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_count integer;
 BEGIN
@@ -42,7 +42,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION check_request_subtype(p_id_request bigint) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_count integer;
 BEGIN
@@ -60,7 +60,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION check_invoice_items(p_id_invoice bigint) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF EXISTS (SELECT 1 FROM invoices WHERE id_invoice = p_id_invoice)
        AND NOT EXISTS (SELECT 1 FROM invoice_items WHERE id_invoice = p_id_invoice) THEN
@@ -69,18 +69,18 @@ BEGIN
 END $$;
 
 CREATE FUNCTION owner_role() RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id_company_role FROM company_roles WHERE name = 'owner';
 $$;
 
 CREATE FUNCTION membership_has_owner_role(p_id_membership bigint) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT EXISTS (SELECT 1 FROM membership_roles
                    WHERE id_membership = p_id_membership AND id_company_role = owner_role());
 $$;
 
 CREATE FUNCTION check_company_owner(p_id_company bigint) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_moment timestamptz;
 BEGIN
@@ -114,12 +114,12 @@ BEGIN
 END $$;
 
 CREATE FUNCTION system_admin_role() RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id_staff_role FROM staff_roles WHERE name = 'system admin';
 $$;
 
 CREATE FUNCTION check_system_admin() RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_role bigint := system_admin_role();
     v_moment timestamptz;
@@ -155,7 +155,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION check_currency_prices(p_id_currency character(3)) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_tier text;
 BEGIN
@@ -180,7 +180,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION check_tier_prices(p_id_tier bigint) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_currency character(3);
 BEGIN
@@ -200,7 +200,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION space_time_zone(p_id_space bigint) RETURNS text
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT b.time_zone FROM spaces s
     JOIN rooms r ON r.id_room = s.id_room
     JOIN floors f ON f.id_floor = r.id_floor
@@ -209,13 +209,13 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION reservation_space(p_id_reservation bigint) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT coalesce((SELECT id_space FROM single_reservations WHERE id_reservation = p_id_reservation),
                     (SELECT id_space FROM periodic_reservations WHERE id_reservation = p_id_reservation));
 $$;
 
 CREATE FUNCTION space_retired_on(p_id_space bigint) RETURNS date
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT least(s.retired_on, r.retired_on, f.retired_on, b.retired_on)
     FROM spaces s JOIN rooms r ON r.id_room = s.id_room JOIN floors f ON f.id_floor = r.id_floor
     JOIN buildings b ON b.id_building = f.id_building
@@ -223,14 +223,14 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION space_token_cost(p_id_space bigint, p_on date) RETURNS integer
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT tokens_per_minute FROM space_token_costs
     WHERE id_space = p_id_space AND valid_from <= p_on
     ORDER BY valid_from DESC LIMIT 1;
 $$;
 
 CREATE FUNCTION space_building(p_id_space bigint) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT f.id_building FROM spaces s
     JOIN rooms r ON r.id_room = s.id_room
     JOIN floors f ON f.id_floor = r.id_floor
@@ -238,25 +238,25 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION client_company(p_id_client bigint) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id_company FROM companies WHERE id_client = p_id_client;
 $$;
 
 CREATE FUNCTION membership_current(p_id_membership bigint, p_on date) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT EXISTS (SELECT 1 FROM memberships WHERE id_membership = p_id_membership
                    AND joined_on <= p_on AND (removed_on IS NULL OR removed_on > p_on));
 $$;
 
 CREATE FUNCTION membership_role_at(p_id_membership bigint, p_at timestamptz) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id_company_role FROM membership_roles
     WHERE id_membership = p_id_membership AND effective_at <= p_at
     ORDER BY effective_at DESC LIMIT 1;
 $$;
 
 CREATE FUNCTION company_role_has_permission(p_id_company_role bigint, p_code text) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     WITH RECURSIVE held AS (
         SELECT id_company_role, id_inherits_from_company_role FROM company_roles
         WHERE id_company_role = p_id_company_role
@@ -272,14 +272,14 @@ $$;
 
 CREATE FUNCTION on_period_grid(p_subscription_start timestamptz, p_period_length interval, p_at timestamptz)
 RETURNS boolean
-LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT p_at >= p_subscription_start
        AND mod(extract(epoch FROM p_at - p_subscription_start), extract(epoch FROM p_period_length)) = 0;
 $$;
 
 CREATE FUNCTION booking_problem(p_id_space bigint, p_starts_at timestamptz, p_ends_at timestamptz,
                                 p_id_single bigint, p_id_periodic bigint, OUT rule text, OUT detail text)
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_tz text := space_time_zone(p_id_space);
     v_building bigint := space_building(p_id_space);
@@ -351,7 +351,7 @@ END $$;
 
 CREATE FUNCTION check_single_booking(p_id_space bigint, p_starts_at timestamptz, p_ends_at timestamptz,
                                      p_id_single bigint, p_id_periodic bigint) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_problem record;
 BEGIN
@@ -364,7 +364,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION period_at(p_id_client bigint, p_at timestamptz) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT p.id_subscription_period
     FROM subscriptions sub
     JOIN subscription_periods p ON p.id_subscription = sub.id_subscription
@@ -374,7 +374,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION booking_period(p_id_single bigint) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT period_at(r.id_client, s.starts_at)
     FROM single_reservations s JOIN reservations r ON r.id_reservation = s.id_reservation
     WHERE s.id_single_reservation = p_id_single;
@@ -382,7 +382,7 @@ $$;
 
 CREATE FUNCTION take_allowance(p_id_client bigint, p_at timestamptz, p_amount integer, p_id_single bigint)
 RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_period bigint;
 BEGIN
@@ -399,13 +399,13 @@ BEGIN
 END $$;
 
 CREATE FUNCTION currency_retired(p_id_currency character(3), p_on date) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT EXISTS (SELECT 1 FROM currencies WHERE id_currency = p_id_currency
                    AND retired_on IS NOT NULL AND retired_on <= p_on);
 $$;
 
 CREATE FUNCTION payment_client(p_id_payment bigint) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT coalesce(t.id_client, s.id_client) FROM payments p
     LEFT JOIN token_purchases t ON t.id_token_purchase = p.id_token_purchase
     LEFT JOIN subscriptions s ON s.id_subscription = p.id_subscription
@@ -413,7 +413,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION check_single_tokens(p_id_single bigint) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_single single_reservations%ROWTYPE;
     v_spent integer;
@@ -435,7 +435,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION setting(p_code text) RETURNS interval
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_value interval;
 BEGIN
@@ -447,17 +447,17 @@ BEGIN
 END $$;
 
 CREATE FUNCTION token_hash(p_token text) RETURNS text
-LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT encode(sha256(convert_to(p_token, 'UTF8')), 'hex');
 $$;
 
 CREATE FUNCTION new_token() RETURNS text
-LANGUAGE sql VOLATILE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql VOLATILE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT encode(gen_random_bytes(32), 'hex');
 $$;
 
 CREATE FUNCTION start_user_session(p_token text, p_allow_unverified boolean DEFAULT false) RETURNS bigint
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_session user_sessions%ROWTYPE;
     v_status account_status;
@@ -480,7 +480,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION start_staff_session(p_token text) RETURNS bigint
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_session staff_sessions%ROWTYPE;
 BEGIN
@@ -501,7 +501,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION current_user_account() RETURNS bigint
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_id bigint := nullif(current_setting('app.id_user_account', true), '')::bigint;
 BEGIN
@@ -512,7 +512,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION current_staff_member() RETURNS bigint
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_id bigint := nullif(current_setting('app.id_staff_member', true), '')::bigint;
 BEGIN
@@ -523,14 +523,14 @@ BEGIN
 END $$;
 
 CREATE FUNCTION staff_employed(p_id_staff_member bigint, p_on date) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT EXISTS (SELECT 1 FROM staff_members WHERE id_staff_member = p_id_staff_member
                    AND employed_from <= p_on AND (employed_until IS NULL OR employed_until >= p_on));
 $$;
 
 CREATE FUNCTION company_has_permission(p_id_user_account bigint, p_id_company bigint, p_code text)
 RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT EXISTS (
         SELECT 1 FROM memberships m
         JOIN user_accounts u ON u.id_user_account = m.id_user_account
@@ -542,7 +542,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION staff_role_has_permission(p_id_staff_role bigint, p_code text) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     WITH RECURSIVE held AS (
         SELECT id_staff_role, id_inherits_from_staff_role FROM staff_roles
         WHERE id_staff_role = p_id_staff_role
@@ -558,7 +558,7 @@ $$;
 
 CREATE FUNCTION staff_has_permission(p_id_staff_member bigint, p_code text, p_id_building bigint DEFAULT NULL)
 RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     WITH current_roles AS (
         SELECT a.id_staff_role, a.id_building FROM staff_role_assignments a
         WHERE a.id_staff_member = p_id_staff_member
@@ -578,39 +578,39 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION token_price(p_id_currency character(3), p_on date) RETURNS numeric
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT price FROM token_prices WHERE id_currency = p_id_currency AND valid_from <= p_on
     ORDER BY valid_from DESC LIMIT 1;
 $$;
 
 CREATE FUNCTION tier_price(p_id_tier bigint, p_id_currency character(3), p_on date) RETURNS numeric
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT price FROM tier_prices WHERE id_tier = p_id_tier AND id_currency = p_id_currency
         AND valid_from <= p_on
     ORDER BY valid_from DESC LIMIT 1;
 $$;
 
 CREATE FUNCTION tier_allowance(p_id_tier bigint, p_on date) RETURNS integer
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT coalesce((SELECT tokens FROM tier_allowances WHERE id_tier = p_id_tier AND valid_from <= p_on
                      ORDER BY valid_from DESC LIMIT 1), 0);
 $$;
 
 CREATE FUNCTION token_cost(p_id_space bigint, p_starts_at timestamptz, p_ends_at timestamptz,
                            p_on date DEFAULT current_date) RETURNS integer
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT space_token_cost(p_id_space, p_on) * (extract(epoch FROM p_ends_at - p_starts_at)::integer / 60);
 $$;
 
 CREATE FUNCTION allowance_available(p_id_client bigint, p_at timestamptz) RETURNS integer
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT coalesce((SELECT allowance_left FROM subscription_periods
                      WHERE id_subscription_period = period_at(p_id_client, p_at)), 0);
 $$;
 
 CREATE FUNCTION split_cost(p_id_client bigint, p_at timestamptz, p_cost integer,
                            OUT allowance_part integer, OUT bought_part integer, OUT tokens_to_buy integer)
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     allowance_part := least(p_cost, allowance_available(p_id_client, p_at));
     bought_part := p_cost - allowance_part;
@@ -620,13 +620,13 @@ END $$;
 
 CREATE FUNCTION space_is_free(p_id_space bigint, p_starts_at timestamptz,
     p_ends_at timestamptz) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT (booking_problem(p_id_space, p_starts_at, p_ends_at, NULL, NULL)).rule IS NULL;
 $$;
 
 CREATE FUNCTION free_spaces(p_id_building bigint, p_starts_at timestamptz, p_ends_at timestamptz)
 RETURNS SETOF bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT s.id_space FROM spaces s JOIN rooms r ON r.id_room = s.id_room
         JOIN floors f ON f.id_floor = r.id_floor
     WHERE f.id_building = p_id_building AND space_is_free(s.id_space, p_starts_at, p_ends_at)
@@ -634,7 +634,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION user_may_be_in(p_id_user_account bigint, p_id_space bigint, p_at timestamptz) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT EXISTS (
         SELECT 1 FROM single_reservations s JOIN reservations r ON r.id_reservation = s.id_reservation
         LEFT JOIN user_accounts u ON u.id_client = r.id_client
@@ -667,7 +667,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION people_inside(p_id_space bigint) RETURNS integer
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT count(*)::integer FROM (
         SELECT DISTINCT ON (t.id_user_account) t.id_user_account, e.direction
         FROM entry_logs e JOIN access_tokens t ON t.id_access_token = e.id_access_token
@@ -680,7 +680,7 @@ $$;
 
 CREATE FUNCTION entry_problem(p_token text, p_id_space bigint, p_direction entry_direction DEFAULT 'in')
 RETURNS text
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_token access_tokens%ROWTYPE;
 BEGIN
@@ -707,17 +707,17 @@ BEGIN
 END $$;
 
 CREATE FUNCTION new_code() RETURNS text
-LANGUAGE sql VOLATILE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql VOLATILE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT lpad(((('x' || encode(gen_random_bytes(4), 'hex'))::bit(32)::bigint) % 1000000)::text, 6, '0');
 $$;
 
 CREATE FUNCTION user_client(p_id_user_account bigint) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id_client FROM user_accounts WHERE id_user_account = p_id_user_account;
 $$;
 
 CREATE FUNCTION current_membership(p_id_user_account bigint, p_id_company bigint) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id_membership FROM memberships
     WHERE id_user_account = p_id_user_account AND id_company = p_id_company
       AND membership_current(id_membership, current_date);
@@ -725,7 +725,7 @@ $$;
 
 CREATE FUNCTION require_company_permission(p_id_user_account bigint, p_id_company bigint, p_code text)
 RETURNS void
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NOT company_has_permission(p_id_user_account, p_id_company, p_code) THEN
         PERFORM raise_rule('company_permission',
@@ -736,7 +736,7 @@ END $$;
 CREATE FUNCTION require_staff_permission(p_id_staff_member bigint, p_code text,
     p_id_building bigint DEFAULT NULL)
 RETURNS void
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NOT staff_has_permission(p_id_staff_member, p_code, p_id_building) THEN
         PERFORM raise_rule('staff_permission', format('staff member %s may not use %s%s',
@@ -746,7 +746,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION acting_client(p_id_user_account bigint, p_id_company bigint, p_code text) RETURNS bigint
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF p_id_company IS NULL THEN
         RETURN user_client(p_id_user_account);
@@ -756,30 +756,30 @@ BEGIN
 END $$;
 
 CREATE FUNCTION may_act_for_client(p_id_user_account bigint, p_id_client bigint, p_code text) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT user_client(p_id_user_account) = p_id_client
         OR company_has_permission(p_id_user_account, client_company(p_id_client), p_code);
 $$;
 
 CREATE FUNCTION lock_client(p_id_client bigint) RETURNS void
-LANGUAGE sql SET search_path = pg_catalog, public AS $$
+LANGUAGE sql SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT 1 FROM clients WHERE id_client = p_id_client FOR UPDATE;
 $$;
 
 CREATE FUNCTION lock_spaces(p_spaces bigint[]) RETURNS void
-LANGUAGE sql SET search_path = pg_catalog, public AS $$
+LANGUAGE sql SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT 1 FROM spaces WHERE id_space = ANY (p_spaces) ORDER BY id_space FOR UPDATE;
 $$;
 
 CREATE FUNCTION lock_client_periods(p_id_client bigint) RETURNS void
-LANGUAGE sql SET search_path = pg_catalog, public AS $$
+LANGUAGE sql SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT 1 FROM subscription_periods p JOIN subscriptions s ON s.id_subscription = p.id_subscription
     WHERE s.id_client = p_id_client AND p.starts_at + s.period_length > now()
     ORDER BY p.id_subscription_period FOR UPDATE OF p;
 $$;
 
 CREATE FUNCTION client_spaces(p_id_client bigint) RETURNS bigint[]
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT coalesce(array_agg(DISTINCT x.id_space), '{}') FROM (
         SELECT s.id_space FROM single_reservations s
             JOIN reservations r ON r.id_reservation = s.id_reservation
@@ -791,7 +791,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE FUNCTION lock_client_scope(p_id_client bigint, p_spaces bigint[]) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM lock_spaces(p_spaces);
     PERFORM lock_client_periods(p_id_client);
@@ -799,7 +799,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION create_repeats(p_id_periodic bigint, p_until timestamptz) RETURNS integer
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_p periodic_reservations%ROWTYPE;
     v_res reservations%ROWTYPE;
@@ -868,17 +868,17 @@ BEGIN
 END $$;
 
 CREATE FUNCTION repeats_until(p_id_periodic bigint) RETURNS timestamptz
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT now() + setting('repeat_lead_time') WHERE p_id_periodic IS NOT NULL;
 $$;
 
 CREATE FUNCTION company_role(p_name text) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id_company_role FROM company_roles WHERE name = p_name;
 $$;
 
 CREATE FUNCTION use_code(p_email text, p_purpose one_time_code_purpose, p_code text) RETURNS bigint
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_code one_time_codes%ROWTYPE;
 BEGIN
@@ -902,7 +902,7 @@ END $$;
 
 CREATE FUNCTION cancel_broken_singles(p_id_staff_member bigint, p_spaces bigint[], p_rule text, p_reason text)
 RETURNS integer
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_count integer;
 BEGIN
@@ -917,7 +917,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION end_retired_periodics(p_spaces bigint[]) RETURNS integer
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_count integer;
 BEGIN
@@ -931,19 +931,19 @@ BEGIN
 END $$;
 
 CREATE FUNCTION building_spaces(p_id_building bigint) RETURNS bigint[]
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT coalesce(array_agg(s.id_space ORDER BY s.id_space), '{}') FROM spaces s
     JOIN rooms r ON r.id_room = s.id_room JOIN floors f ON f.id_floor = r.id_floor
     WHERE f.id_building = p_id_building;
 $$;
 
 CREATE FUNCTION schema_version() RETURNS integer
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT max(version) FROM schema_versions
 $$;
 
 CREATE FUNCTION building_today(p_id_building bigint) RETURNS date
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT (now() AT TIME ZONE time_zone)::date FROM buildings WHERE id_building = p_id_building;
 $$;
 

@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 FILES="settings_tables building_tables client_tables staff_tables payment_tables
 reservation_tables access_tables setting_foreign_keys functions triggers procedures_accounts
 procedures_companies procedures_billing procedures_bookings procedures_admin read_functions
-jobs indexes"
+jobs indexes grants"
 
 mask() {
     sed -E -e 's/^psql:[^:]*:[0-9]+: //' \

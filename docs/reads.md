@@ -1,6 +1,6 @@
 # Read functions
 
-The backend reads only through these functions; it has no rights on tables. The catalog reads at the top take no session token, because places, opening hours and prices are public; building reads use the building's local date. Every other read takes the user or staff session token like the procedures.
+The backend reads only through these functions; it has no rights on tables, sequences or helper functions. The catalog reads at the top take no session token, because places, opening hours and prices are public; building reads use the building's local date. Every other read takes the user or staff session token like the procedures.
 
 Source: `read_functions.sql`.
 

@@ -39,7 +39,7 @@ Named arguments work too: `CALL book_single(p_token => $1, p_id_company => NULL,
 - Errors: a refused call raises SQLSTATE `23000` with the message `rule: detail` and changes nothing (see [errors.md](errors.md)).
 - Payments: the database creates pending payments (`buy_tokens`, `start_subscription`, `change_tier`, the `bill_due_periods` job). The backend charges the provider and reports back with `record_payment_result`. A payment still pending after 3 days fails.
 - Locks: every procedure locks the space, then the client's subscription periods, then the client, so parallel calls never double-book or overspend.
-- Access: only the backend role runs these routines (grants come with step 19). `record_payment_result` and the jobs take no session token, so the backend must only call them from trusted code.
+- Access: coworking_backend can run every routine documented here and nothing else (`grants.sql`). `record_payment_result` and the jobs take no session token, so the backend must only call them from trusted code, never on a client's request.
 
 ## Typical flows
 

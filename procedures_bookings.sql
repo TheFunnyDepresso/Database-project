@@ -4,7 +4,7 @@ CREATE FUNCTION make_single_booking(p_id_client bigint, p_id_membership bigint,
     p_id_reservation_request bigint,
                                     p_id_space bigint, p_starts_at timestamptz, p_ends_at timestamptz)
 RETURNS bigint
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_cost integer;
     v_split record;
@@ -42,7 +42,7 @@ END $$;
 
 CREATE PROCEDURE book_single(p_token text, p_id_company bigint, p_id_space bigint, p_starts_at timestamptz,
                              p_ends_at timestamptz, INOUT p_id_single_reservation bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_client bigint := acting_client(v_user, p_id_company, 'reservation.book_direct');
@@ -54,7 +54,7 @@ END $$;
 
 CREATE FUNCTION single_for_client_action(p_id_user_account bigint, p_id_single bigint, p_deadline boolean)
 RETURNS single_reservations
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_single single_reservations%ROWTYPE;
     v_client bigint;
@@ -77,7 +77,7 @@ END $$;
 
 CREATE PROCEDURE change_single(p_token text, p_id_single_reservation bigint, p_starts_at timestamptz,
                                p_ends_at timestamptz)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_old single_reservations%ROWTYPE := single_for_client_action(v_user, p_id_single_reservation, true);
@@ -115,7 +115,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE cancel_single(p_token text, p_id_single_reservation bigint, p_reason text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_single single_reservations%ROWTYPE := single_for_client_action(v_user, p_id_single_reservation, true);
@@ -130,7 +130,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE staff_cancel_single(p_token text, p_id_single_reservation bigint, p_reason text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
     v_single single_reservations%ROWTYPE;
@@ -154,7 +154,7 @@ END $$;
 CREATE PROCEDURE create_periodic(p_token text, p_id_company bigint, p_id_space bigint, p_weekday integer,
                                  p_start_time time, p_end_time time, p_starts_on date, p_ends_on date,
                                  INOUT p_id_periodic_reservation bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_client bigint := acting_client(v_user, p_id_company, 'reservation.book_direct');
@@ -190,7 +190,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE end_periodic(p_token text, p_id_periodic_reservation bigint, p_ends_on date DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_p periodic_reservations%ROWTYPE;
@@ -227,7 +227,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE pay_overdue_repeat(p_token text, p_id_single_reservation bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_single single_reservations%ROWTYPE := single_for_client_action(v_user, p_id_single_reservation, false);
@@ -258,7 +258,7 @@ END $$;
 CREATE PROCEDURE decide_request(p_token text, p_id_request bigint, p_grant boolean,
     p_message text DEFAULT NULL,
                                 INOUT p_id_created bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_req requests%ROWTYPE;
@@ -299,7 +299,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION may_give_access(p_id_user_account bigint, p_id_reservation bigint) RETURNS bigint
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_client bigint := (SELECT id_client FROM reservations WHERE id_reservation = p_id_reservation);
     v_company bigint := client_company(v_client);
@@ -317,7 +317,7 @@ END $$;
 CREATE PROCEDURE grant_access(p_token text, p_id_reservation bigint, p_id_receiver_user_account bigint,
                               p_id_user_group bigint, p_starts_at timestamptz, p_ends_at timestamptz,
                               INOUT p_id_access_grant bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_giver bigint := may_give_access(v_user, p_id_reservation);
@@ -340,7 +340,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE revoke_access(p_token text, p_id_access_grant bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
 BEGIN
@@ -351,7 +351,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE issue_access_token(p_token text, INOUT p_access_token text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
 BEGIN
@@ -361,7 +361,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE issue_staff_access_token(p_token text, INOUT p_access_token text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
 BEGIN
@@ -379,7 +379,7 @@ END $$;
 
 CREATE PROCEDURE log_entry(p_access_token text, p_id_space bigint, p_direction entry_direction,
                            INOUT p_id_entry_log bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_problem text;
 BEGIN

@@ -1,6 +1,6 @@
 # Errors
 
-Every refusal is raised with SQLSTATE `23000` (integrity_constraint_violation) and the message `rule: detail`, so the backend can read the rule name before the colon and show the detail. Plain table constraints (unique, check, foreign key) keep PostgreSQL's own SQLSTATE (`23505`, `23514`, `23503`) and name the constraint.
+Every refusal is raised with SQLSTATE `23000` (integrity_constraint_violation) and the message `rule: detail`, so the backend can read the rule name before the colon and show the detail. A call the backend has no right to make (a table, a helper function) fails with PostgreSQL's own permission error, SQLSTATE `42501`; that is a bug in the backend, not a user error. Plain table constraints (unique, check, foreign key) keep PostgreSQL's own SQLSTATE (`23505`, `23514`, `23503`) and name the constraint.
 
 | Rule | Meaning (the detail names the ids and values) | Raised by |
 | --- | --- | --- |
@@ -29,6 +29,7 @@ Every refusal is raised with SQLSTATE `23000` (integrity_constraint_violation) a
 | grandfathered_kind | name either a retired tier or a retired currency | end_grandfathered_subscriptions |
 | grant_source | a grant on an individual reservation has no source and no group | trg_grant_source |
 | grant_within_reservation | a grant lies inside the time of its reservation | grant_access |
+| grants_check | the rights of the roles are wrong: lists every object, routine or role attribute that is off | grants.sql (build only) |
 | group_member_in_company | a group member is a current member of the group's company | trg_group_member_in_company |
 | invitation_not_member | an existing member of the company can't be invited | trg_invitation_not_member |
 | invitee_active | only a verified, active user account can be invited | invite_member |

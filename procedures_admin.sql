@@ -1,7 +1,7 @@
 BEGIN TRANSACTION;
 
 CREATE FUNCTION require_today_or_later(p_on date) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF p_on < current_date THEN
         PERFORM raise_rule('change_from_today', 'changes take effect today or later');
@@ -10,7 +10,7 @@ END $$;
 
 CREATE PROCEDURE add_building(p_token text, p_name text, p_address text, p_time_zone text, p_description text,
                               INOUT p_id_building bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'building.create');
     INSERT INTO buildings (name, address, time_zone, description)
@@ -19,7 +19,7 @@ END $$;
 
 CREATE PROCEDURE change_building(p_token text, p_id_building bigint, p_name text, p_address text,
                                  p_description text, p_time_zone text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'building.manage', p_id_building);
     UPDATE buildings SET name = p_name, address = p_address, description = p_description,
@@ -29,7 +29,7 @@ END $$;
 
 CREATE PROCEDURE add_floor(p_token text, p_id_building bigint, p_floor_number integer,
                            INOUT p_id_floor bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'building.manage', p_id_building);
     INSERT INTO floors (id_building, floor_number) VALUES (p_id_building, p_floor_number)
@@ -38,7 +38,7 @@ END $$;
 
 CREATE PROCEDURE add_room(p_token text, p_id_floor bigint, p_room_number text,
     INOUT p_id_room bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage',
                                      (SELECT id_building FROM floors WHERE id_floor = p_id_floor));
@@ -48,7 +48,7 @@ END $$;
 
 CREATE PROCEDURE add_space_type(p_token text, p_name text, p_description text,
                                 INOUT p_id_space_type bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space_type.manage');
     INSERT INTO space_types (name, description) VALUES (p_name, p_description)
@@ -56,7 +56,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE retire_space_type(p_token text, p_id_space_type bigint, p_on date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space_type.manage');
     PERFORM require_today_or_later(p_on);
@@ -66,7 +66,7 @@ END $$;
 CREATE PROCEDURE add_space(p_token text, p_id_room bigint, p_id_space_type bigint, p_name text,
     p_capacity integer,
                            p_tokens_per_minute integer, INOUT p_id_space bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage',
         (SELECT f.id_building FROM rooms r
@@ -83,7 +83,7 @@ END $$;
 
 CREATE PROCEDURE change_space(p_token text, p_id_space bigint, p_name text, p_capacity integer,
     p_description text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage',
         space_building(p_id_space));
@@ -92,7 +92,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE retire_place(p_token text, p_kind text, p_id bigint, p_on date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
     v_spaces bigint[];
@@ -130,7 +130,7 @@ END $$;
 
 CREATE PROCEDURE set_opening_hours(p_token text, p_id_building bigint, p_weekday integer, p_opens_at time,
                                    p_closes_at time, p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
     v_spaces bigint[] := building_spaces(p_id_building);
@@ -149,7 +149,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE add_closed_day(p_token text, p_id_building bigint, p_closed_on date, p_reason text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'building.manage', p_id_building);
     PERFORM require_today_or_later(p_closed_on);
@@ -159,7 +159,7 @@ END $$;
 CREATE PROCEDURE mark_out_of_order(p_token text, p_id_space bigint, p_starts_at timestamptz,
     p_ends_at timestamptz,
                                    p_reason text, INOUT p_id_out_of_order_period bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
 BEGIN
@@ -171,7 +171,7 @@ END $$;
 
 CREATE PROCEDURE end_out_of_order(p_token text, p_id_out_of_order_period bigint,
     p_ends_at timestamptz DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
     v_o out_of_order_periods%ROWTYPE;
@@ -191,7 +191,7 @@ END $$;
 
 CREATE PROCEDURE set_space_token_cost(p_token text, p_id_space bigint, p_tokens_per_minute integer,
     p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space.price', space_building(p_id_space));
     PERFORM require_today_or_later(p_valid_from);
@@ -202,7 +202,7 @@ END $$;
 
 CREATE PROCEDURE set_tier_price(p_token text, p_id_tier bigint, p_id_currency character(3), p_price numeric,
                                 p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'price.manage');
     PERFORM require_today_or_later(p_valid_from);
@@ -212,7 +212,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE set_token_price(p_token text, p_id_currency character(3), p_price numeric, p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'price.manage');
     PERFORM require_today_or_later(p_valid_from);
@@ -221,7 +221,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE set_tier_allowance(p_token text, p_id_tier bigint, p_tokens integer, p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'tier.manage');
     PERFORM require_today_or_later(p_valid_from);
@@ -231,7 +231,7 @@ END $$;
 
 CREATE PROCEDURE add_tier(p_token text, p_name text, p_position integer, p_tokens integer, p_prices jsonb,
                           INOUT p_id_tier bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'tier.manage');
     SET CONSTRAINTS uq_tier_position DEFERRED;
@@ -244,7 +244,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE retire_tier(p_token text, p_id_tier bigint, p_on date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'tier.manage');
     PERFORM require_today_or_later(p_on);
@@ -253,7 +253,7 @@ END $$;
 
 CREATE PROCEDURE add_currency(p_token text, p_id_currency character(3), p_token_price numeric,
     p_tier_prices jsonb)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'currency.manage');
     INSERT INTO currencies (id_currency) VALUES (p_id_currency);
@@ -264,7 +264,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE retire_currency(p_token text, p_id_currency character(3), p_on date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'currency.manage');
     PERFORM require_today_or_later(p_on);
@@ -274,7 +274,7 @@ END $$;
 CREATE PROCEDURE add_staff_member(p_token text, p_name text, p_email text, p_contact_data text,
                                   p_bank_account_number bytea, p_password text, p_employed_from date,
                                   INOUT p_id_staff_member bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff.manage');
     IF length(coalesce(p_password, '')) < 8 THEN
@@ -289,7 +289,7 @@ END $$;
 CREATE PROCEDURE assign_staff_role(p_token text, p_id_staff_member bigint, p_id_staff_role bigint,
                                    p_id_building bigint, p_starts_at timestamptz DEFAULT NULL,
                                    INOUT p_id_staff_role_assignment bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff.manage');
     INSERT INTO staff_role_assignments (id_staff_member, id_staff_role, id_building, starts_at)
@@ -299,7 +299,7 @@ END $$;
 
 CREATE PROCEDURE end_staff_role(p_token text, p_id_staff_role_assignment bigint,
     p_ends_at timestamptz DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff.manage');
     UPDATE staff_role_assignments SET ends_at = greatest(coalesce(p_ends_at, now()), now(), starts_at)
@@ -310,7 +310,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE end_employment(p_token text, p_id_staff_member bigint, p_employed_until date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff.manage');
     PERFORM require_today_or_later(p_employed_until);
@@ -323,7 +323,7 @@ END $$;
 CREATE PROCEDURE add_staff_payment(p_token text, p_id_staff_member bigint, p_amount numeric,
                                    p_id_currency character(3), p_paid_on date,
                                    INOUT p_id_staff_payment bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff.pay');
     INSERT INTO staff_payments (id_staff_member, amount, id_currency, paid_on, account_number)
@@ -333,7 +333,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE change_floor(p_token text, p_id_floor bigint, p_floor_number integer)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'building.manage',
                                      (SELECT id_building FROM floors WHERE id_floor = p_id_floor));
@@ -341,7 +341,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE change_room(p_token text, p_id_room bigint, p_room_number text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space.manage',
         (SELECT f.id_building FROM rooms r
@@ -351,7 +351,7 @@ END $$;
 
 CREATE PROCEDURE set_layout(p_token text, p_kind text, p_id bigint, p_center_x numeric, p_center_y numeric,
                             p_outline_url text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
     v_outline bigint;
@@ -386,14 +386,14 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE change_space_type(p_token text, p_id_space_type bigint, p_name text, p_description text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space_type.manage');
     UPDATE space_types SET name = p_name, description = p_description WHERE id_space_type = p_id_space_type;
 END $$;
 
 CREATE PROCEDURE remove_closed_day(p_token text, p_id_building bigint, p_closed_on date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'building.manage', p_id_building);
     IF p_closed_on <= current_date THEN
@@ -407,7 +407,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION require_removed(p_found boolean) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF NOT p_found THEN
         PERFORM raise_rule('planned_only', 'there is no such planned value');
@@ -415,7 +415,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE remove_planned_space_token_cost(p_token text, p_id_space bigint, p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'space.price', space_building(p_id_space));
     DELETE FROM space_token_costs WHERE id_space = p_id_space AND valid_from = p_valid_from;
@@ -424,7 +424,7 @@ END $$;
 
 CREATE PROCEDURE remove_planned_tier_price(p_token text, p_id_tier bigint, p_id_currency character(3),
                                            p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'price.manage');
     DELETE FROM tier_prices WHERE id_tier = p_id_tier AND id_currency = p_id_currency
@@ -433,7 +433,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE remove_planned_token_price(p_token text, p_id_currency character(3), p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'price.manage');
     DELETE FROM token_prices WHERE id_currency = p_id_currency AND valid_from = p_valid_from;
@@ -441,7 +441,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE remove_planned_tier_allowance(p_token text, p_id_tier bigint, p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'tier.manage');
     DELETE FROM tier_allowances WHERE id_tier = p_id_tier AND valid_from = p_valid_from;
@@ -450,7 +450,7 @@ END $$;
 
 CREATE PROCEDURE remove_planned_opening_hours(p_token text, p_id_building bigint, p_weekday integer,
                                               p_valid_from date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'building.manage', p_id_building);
     DELETE FROM opening_hours WHERE id_building = p_id_building AND weekday = p_weekday
@@ -459,7 +459,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE change_tier_details(p_token text, p_id_tier bigint, p_name text, p_position integer)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_old integer := (SELECT position FROM tiers WHERE id_tier = p_id_tier);
 BEGIN
@@ -476,7 +476,7 @@ END $$;
 
 CREATE PROCEDURE change_staff_member(p_token text, p_id_staff_member bigint, p_name text, p_email text,
                                      p_contact_data text, p_bank_account_number bytea, p_payroll_info text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff.manage');
     UPDATE staff_members SET name = p_name, email = btrim(p_email), contact_data = p_contact_data,
@@ -486,7 +486,7 @@ END $$;
 
 CREATE PROCEDURE add_staff_role(p_token text, p_name text, p_id_inherits_from_staff_role bigint,
                                 INOUT p_id_staff_role bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff_role.manage');
     INSERT INTO staff_roles (name, id_inherits_from_staff_role) VALUES (p_name, p_id_inherits_from_staff_role)
@@ -495,7 +495,7 @@ END $$;
 
 CREATE PROCEDURE change_staff_role(p_token text, p_id_staff_role bigint, p_name text,
                                    p_id_inherits_from_staff_role bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'staff_role.manage');
     IF p_id_staff_role = system_admin_role() AND p_name <> 'system admin' THEN
@@ -507,7 +507,7 @@ END $$;
 
 CREATE PROCEDURE set_staff_role_permission(p_token text, p_id_staff_role bigint, p_code text,
     p_granted boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_permission bigint := (SELECT id_staff_permission FROM staff_permissions WHERE code = p_code);
 BEGIN
@@ -530,7 +530,7 @@ END $$;
 
 CREATE PROCEDURE add_company_role(p_token text, p_name text, p_id_inherits_from_company_role bigint,
                                   INOUT p_id_company_role bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'company_role.manage');
     INSERT INTO company_roles (name, id_inherits_from_company_role) VALUES (p_name,
@@ -540,7 +540,7 @@ END $$;
 
 CREATE PROCEDURE change_company_role(p_token text, p_id_company_role bigint, p_name text,
                                      p_id_inherits_from_company_role bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'company_role.manage');
     IF (SELECT name FROM company_roles WHERE id_company_role = p_id_company_role) IN ('owner', 'employee')
@@ -554,7 +554,7 @@ END $$;
 
 CREATE PROCEDURE set_company_role_permission(p_token text, p_id_company_role bigint, p_code text,
     p_granted boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_permission bigint := (SELECT id_company_permission FROM company_permissions WHERE code = p_code);
 BEGIN
@@ -573,7 +573,7 @@ END $$;
 
 CREATE PROCEDURE end_grandfathered_subscriptions(p_token text, p_id_tier bigint, p_id_currency character(3),
                                                  INOUT p_ended integer DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
     v_sub subscriptions%ROWTYPE;
@@ -613,7 +613,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION block_client_now(p_id_staff_member bigint, p_id_client bigint, p_cause text) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := (SELECT id_user_account FROM user_accounts WHERE id_client = p_id_client);
 BEGIN
@@ -648,7 +648,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION clients_to_block(p_id_client bigint) RETURNS bigint[]
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT ARRAY[p_id_client] || coalesce(array_agg(c.id_client ORDER BY c.id_client), '{}')
     FROM companies c
     WHERE c.status = 'active'
@@ -664,7 +664,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
 $$;
 
 CREATE PROCEDURE block_client(p_token text, p_id_client bigint, p_cause text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
     v_clients bigint[];
@@ -684,7 +684,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE unblock_client(p_token text, p_id_client bigint, p_cause text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
 BEGIN
@@ -702,7 +702,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE reassign_company_owner(p_token text, p_id_company bigint, p_id_new_owner_membership bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
 BEGIN
@@ -728,7 +728,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE set_setting(p_token text, p_code text, p_value interval)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     PERFORM require_staff_permission(start_staff_session(p_token), 'settings.manage');
     UPDATE settings SET value = p_value WHERE code = p_code;

@@ -3,7 +3,7 @@ BEGIN TRANSACTION;
 CREATE PROCEDURE save_payment_method(p_token text, p_id_company bigint, p_provider_reference text,
     p_card_last4 text,
                                      INOUT p_id_payment_method bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_client bigint := acting_client(start_user_session(p_token), p_id_company, 'subscription.manage');
 BEGIN
@@ -15,7 +15,7 @@ END $$;
 CREATE PROCEDURE buy_tokens(p_token text, p_id_company bigint, p_id_currency character(3),
     p_token_count integer,
                             INOUT p_id_payment bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_client bigint := acting_client(start_user_session(p_token), p_id_company, 'reservation.book_direct');
     v_purchase token_purchases%ROWTYPE;
@@ -28,7 +28,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION current_subscription(p_id_client bigint) RETURNS bigint
-LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id_subscription FROM subscriptions
     WHERE id_client = p_id_client AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now());
 $$;
@@ -36,7 +36,7 @@ $$;
 CREATE PROCEDURE start_subscription(p_token text, p_id_company bigint, p_id_tier bigint,
     p_id_currency character(3),
                                     p_id_payment_method bigint, INOUT p_id_payment bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_client bigint := acting_client(start_user_session(p_token), p_id_company, 'subscription.manage');
     v_current subscriptions%ROWTYPE;
@@ -72,7 +72,7 @@ END $$;
 
 CREATE PROCEDURE change_tier(p_token text, p_id_company bigint, p_id_tier bigint,
                              INOUT p_id_payment bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_client bigint := acting_client(start_user_session(p_token), p_id_company, 'subscription.manage');
     v_current subscriptions%ROWTYPE;
@@ -87,7 +87,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE end_subscription(p_token text, p_id_company bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_client bigint := acting_client(start_user_session(p_token), p_id_company, 'subscription.manage');
     v_current subscriptions%ROWTYPE;
@@ -106,7 +106,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE record_payment_result(p_id_payment bigint, p_paid boolean, p_provider_transaction_no text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_pay payments%ROWTYPE;
     v_client bigint := payment_client(p_id_payment);
@@ -134,7 +134,7 @@ END $$;
 CREATE PROCEDURE issue_invoice(p_token text, p_id_client bigint, p_invoice_number text,
     p_id_payments bigint[],
                                INOUT p_id_invoice bigint DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
 BEGIN
@@ -148,7 +148,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE change_payment_method(p_token text, p_id_company bigint, p_id_payment_method bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_client bigint := acting_client(start_user_session(p_token), p_id_company, 'subscription.manage');
 BEGIN

@@ -3,7 +3,7 @@ BEGIN TRANSACTION;
 CREATE PROCEDURE register_user(p_username text, p_full_name text, p_email text, p_phone_number text,
                                p_password text, INOUT p_id_user_account bigint DEFAULT NULL,
                                INOUT p_code text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_id_client bigint;
 BEGIN
@@ -22,7 +22,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE request_verification_code(p_email text, INOUT p_code text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_id bigint;
 BEGIN
@@ -39,7 +39,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE verify_email(p_email text, p_code text, INOUT p_verified boolean DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_id bigint := use_code(p_email, 'email_verification', p_code);
 BEGIN
@@ -50,7 +50,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE request_password_reset(p_email text, INOUT p_code text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_id bigint;
 BEGIN
@@ -67,7 +67,7 @@ END $$;
 
 CREATE PROCEDURE reset_password(p_email text, p_code text, p_new_password text,
     INOUT p_reset boolean DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_id bigint;
 BEGIN
@@ -84,7 +84,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE log_in(p_username text, p_password text, INOUT p_token text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user user_accounts%ROWTYPE;
 BEGIN
@@ -101,13 +101,13 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE log_out(p_token text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     UPDATE user_sessions SET revoked_at = now() WHERE token_hash = token_hash(p_token) AND revoked_at IS NULL;
 END $$;
 
 CREATE PROCEDURE change_profile(p_token text, p_full_name text, p_phone_number text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
 BEGIN
@@ -116,7 +116,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE change_password(p_token text, p_old_password text, p_new_password text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
     v_hash text := (SELECT password_hash FROM user_accounts WHERE id_user_account = v_user);
@@ -134,7 +134,7 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE staff_log_in(p_email text, p_password text, INOUT p_token text DEFAULT NULL)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff staff_members%ROWTYPE;
 BEGIN
@@ -151,14 +151,14 @@ BEGIN
 END $$;
 
 CREATE PROCEDURE staff_log_out(p_token text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     UPDATE staff_sessions SET revoked_at = now() WHERE token_hash = token_hash(p_token)
         AND revoked_at IS NULL;
 END $$;
 
 CREATE PROCEDURE change_staff_password(p_token text, p_old_password text, p_new_password text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_staff bigint := start_staff_session(p_token);
     v_hash text := (SELECT password_hash FROM staff_members WHERE id_staff_member = v_staff);
