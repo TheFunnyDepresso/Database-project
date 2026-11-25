@@ -147,6 +147,7 @@ DECLARE
     v_user bigint := start_user_session(p_token);
     v_client bigint := acting_client(v_user, p_id_company, 'reservation.book_direct');
     v_id_reservation bigint;
+    v_short integer;
 BEGIN
     IF p_starts_on < current_date THEN
         PERFORM raise_rule('booking_in_future', 'a periodic reservation starts today or later');
@@ -158,6 +159,19 @@ BEGIN
     VALUES (v_id_reservation, p_id_space, p_weekday, p_start_time, p_end_time, p_starts_on, p_ends_on)
     RETURNING id_periodic_reservation INTO p_id_periodic_reservation;
     PERFORM create_repeats(p_id_periodic_reservation, repeats_until(p_id_periodic_reservation));
+    v_short := (SELECT sum(s.token_cost) FROM single_reservations s
+                WHERE s.id_periodic_reservation = p_id_periodic_reservation AND s.status = 'unpaid')
+               - (SELECT token_balance FROM clients WHERE id_client = v_client)
+               - coalesce((SELECT sum(x.allowance_left) FROM (
+                     SELECT DISTINCT p.id_subscription_period, p.allowance_left
+                     FROM single_reservations s JOIN subscription_periods p
+                       ON p.id_subscription_period = period_at(v_client, s.starts_at)
+                     WHERE s.id_periodic_reservation = p_id_periodic_reservation AND s.status = 'unpaid') x), 0);
+    IF EXISTS (SELECT 1 FROM single_reservations
+               WHERE id_periodic_reservation = p_id_periodic_reservation AND status = 'unpaid') THEN
+        PERFORM raise_rule('enough_tokens', format('buy %s more tokens first to pay the repeats of the next %s',
+            greatest(v_short, 1), setting('repeat_lead_time')));
+    END IF;
 END $$;
 
 CREATE PROCEDURE end_periodic(p_token text, p_id_periodic_reservation bigint, p_ends_on date DEFAULT NULL)
@@ -204,6 +218,9 @@ DECLARE
 BEGIN
     IF v_single.status <> 'unpaid' THEN
         PERFORM raise_rule('unpaid_repeat', format('single %s isn''t an unpaid repeat', p_id_single_reservation));
+    END IF;
+    IF v_single.starts_at <= now() THEN
+        PERFORM raise_rule('booking_in_future', format('single %s has already started', p_id_single_reservation));
     END IF;
     SELECT * INTO v_split FROM split_cost(v_client, v_single.starts_at, v_single.token_cost);
     IF v_split.tokens_to_buy > 0 THEN

@@ -22,16 +22,19 @@ CREATE PROCEDURE invite_member(p_token text, p_id_company bigint, p_email text, 
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
     v_user bigint := start_user_session(p_token);
+    v_recipient bigint;
 BEGIN
     PERFORM require_company_permission(v_user, p_id_company, 'member.invite');
     IF p_id_company_role <> company_role('employee') THEN
         PERFORM require_company_permission(v_user, p_id_company, 'manager.assign');
     END IF;
-    INSERT INTO invitations (id_company, id_sender_user_account, id_recipient_user_account, invited_email,
-                             id_company_role)
-    VALUES (p_id_company, v_user,
-            (SELECT id_user_account FROM user_accounts WHERE lower(btrim(email)) = lower(btrim(p_email))),
-            btrim(p_email), p_id_company_role)
+    v_recipient := (SELECT id_user_account FROM user_accounts
+                    WHERE lower(btrim(email)) = lower(btrim(p_email)) AND status = 'active');
+    IF v_recipient IS NULL THEN
+        PERFORM raise_rule('invitee_active', 'only a verified, active user account can be invited');
+    END IF;
+    INSERT INTO invitations (id_company, id_sender_user_account, id_recipient_user_account, id_company_role)
+    VALUES (p_id_company, v_user, v_recipient, p_id_company_role)
     RETURNING id_invitation INTO p_id_invitation;
 END $$;
 
@@ -42,15 +45,14 @@ DECLARE
     v_inv invitations%ROWTYPE;
     v_id_membership bigint;
 BEGIN
-    SELECT i.* INTO v_inv FROM invitations i JOIN user_accounts u ON u.id_user_account = v_user
-    WHERE i.id_invitation = p_id_invitation AND i.status = 'pending'
-      AND (i.id_recipient_user_account = v_user OR lower(btrim(i.invited_email)) = lower(btrim(u.email)))
-    FOR UPDATE OF i;
+    SELECT * INTO v_inv FROM invitations
+    WHERE id_invitation = p_id_invitation AND status = 'pending' AND id_recipient_user_account = v_user
+    FOR UPDATE;
     IF NOT FOUND THEN
         PERFORM raise_rule('own_invitation', 'there is no pending invitation for this user');
     END IF;
     UPDATE invitations SET status = CASE WHEN p_accept THEN 'accepted'::invitation_status ELSE 'declined' END,
-           answered_at = now(), id_recipient_user_account = v_user
+           answered_at = now()
     WHERE id_invitation = p_id_invitation;
     IF p_accept THEN
         INSERT INTO memberships (id_user_account, id_company, joined_on)

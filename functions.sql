@@ -419,7 +419,7 @@ BEGIN
     END IF;
     SELECT -coalesce(sum(token_change), 0) INTO v_spent FROM token_balance_entries
     WHERE id_single_reservation = p_id_single;
-    IF v_single.status IN ('confirmed', 'completed', 'no_show') AND v_spent <> v_single.bought_part THEN
+    IF v_single.status IN ('confirmed', 'completed') AND v_spent <> v_single.bought_part THEN
         PERFORM raise_rule('single_tokens_paid', format('single %s has spent %s of its %s bought tokens',
             p_id_single, v_spent, v_single.bought_part));
     ELSIF v_single.status IN ('unpaid', 'cancelled', 'expired') AND v_spent <> 0
@@ -849,13 +849,7 @@ END $$;
 
 CREATE FUNCTION repeats_until(p_id_periodic bigint) RETURNS timestamptz
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
-    SELECT coalesce(
-        (SELECT p.starts_at + sub.period_length FROM periodic_reservations pr
-         JOIN reservations r ON r.id_reservation = pr.id_reservation
-         JOIN subscription_periods p ON p.id_subscription_period = period_at(r.id_client, now())
-         JOIN subscriptions sub ON sub.id_subscription = p.id_subscription
-         WHERE pr.id_periodic_reservation = p_id_periodic),
-        now() + setting('repeat_lead_time'));
+    SELECT now() + setting('repeat_lead_time') WHERE p_id_periodic IS NOT NULL;
 $$;
 
 CREATE FUNCTION company_role(p_name text) RETURNS bigint

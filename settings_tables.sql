@@ -15,8 +15,9 @@ INSERT INTO settings (code, value, description) VALUES
     ('reset_code_lifetime', '30 minutes', 'How long a password reset code works'),
     ('user_session_lifetime', '7 days', 'How long a user session lasts after its last use'),
     ('staff_session_lifetime', '8 hours', 'How long a staff session lasts after its last use'),
-    ('repeat_lead_time', '28 days', 'How far ahead repeats are created for clients without a subscription'),
+    ('repeat_lead_time', '28 days', 'How far ahead repeats are created and paid; longer than repeat_grace'),
     ('unverified_account_cleanup', '14 days', 'How long an unverified account is kept before it is deleted'),
-    ('booking_change_deadline', '1 hour', 'How long before its start a client can still change or cancel a booking');
+    ('booking_change_deadline', '1 hour', 'How long before its start a client can still change or cancel a booking'),
+    ('payment_timeout', '3 days', 'How long a payment can stay pending before it counts as failed');
 
 COMMIT;

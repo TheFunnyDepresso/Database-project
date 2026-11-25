@@ -163,8 +163,7 @@ CREATE TABLE invitations(
     id_invitation bigint generated always as identity,
     id_company bigint not null,
     id_sender_user_account bigint not null,
-    id_recipient_user_account bigint,
-    invited_email varchar(254) not null check (btrim(invited_email) ~ '^[^[:space:]@]+@[^[:space:]@]+$'),
+    id_recipient_user_account bigint not null,
     id_company_role bigint not null,
     status invitation_status not null default 'pending',
     sent_at timestamptz not null default now(),
@@ -172,7 +171,6 @@ CREATE TABLE invitations(
     PRIMARY KEY (id_invitation),
     CONSTRAINT chk_invitation_order CHECK (answered_at >= sent_at),
     CONSTRAINT chk_invitation_answered CHECK ((status = 'pending') = (answered_at IS NULL)),
-    CONSTRAINT chk_invitation_recipient CHECK (status <> 'accepted' OR id_recipient_user_account IS NOT NULL),
     FOREIGN KEY (id_company) REFERENCES companies(id_company) ON DELETE RESTRICT,
     FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role) ON DELETE RESTRICT,
     FOREIGN KEY (id_sender_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT,
@@ -194,6 +192,6 @@ CREATE TABLE one_time_codes(
 );
 
 CREATE UNIQUE INDEX uq_user_account_email ON user_accounts (lower(btrim(email)));
-CREATE UNIQUE INDEX uq_invitation_pending ON invitations (id_company, lower(btrim(invited_email))) WHERE status = 'pending';
+CREATE UNIQUE INDEX uq_invitation_pending ON invitations (id_company, id_recipient_user_account) WHERE status = 'pending';
 
 COMMIT;

@@ -48,6 +48,9 @@ BEGIN
         p_id_payment := NULL;
         RETURN;
     END IF;
+    IF (SELECT retired_on FROM tiers WHERE id_tier = p_id_tier) <= current_date THEN
+        PERFORM raise_rule('tier_current', format('tier %s is retired', p_id_tier));
+    END IF;
     IF v_price IS NULL THEN
         PERFORM raise_rule('tier_price', format('tier %s has no price in %s', p_id_tier, p_id_currency));
     END IF;
@@ -99,15 +102,12 @@ CREATE PROCEDURE record_payment_result(p_id_payment bigint, p_paid boolean, p_pr
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
     v_pay payments%ROWTYPE;
-    v_periodic bigint;
     v_client bigint := payment_client(p_id_payment);
 BEGIN
     IF v_client IS NULL THEN
         PERFORM raise_rule('payment_exists', format('there is no payment %s', p_id_payment));
     END IF;
-    PERFORM lock_client_scope(v_client, ARRAY(SELECT p.id_space FROM periodic_reservations p
-        JOIN reservations r ON r.id_reservation = p.id_reservation
-        WHERE r.id_client = v_client AND p.status <> 'ended'));
+    PERFORM lock_client_scope(v_client, '{}');
     SELECT * INTO v_pay FROM payments WHERE id_payment = p_id_payment FOR UPDATE;
     IF v_pay.status = 'paid' AND p_paid AND v_pay.provider_transaction_no = p_provider_transaction_no THEN
         RETURN;
@@ -118,17 +118,6 @@ BEGIN
     IF p_paid THEN
         UPDATE payments SET status = 'paid', paid_on = current_date, provider_transaction_no = p_provider_transaction_no
         WHERE id_payment = p_id_payment;
-        IF v_pay.id_subscription IS NOT NULL THEN
-            FOR v_periodic IN
-                SELECT p.id_periodic_reservation FROM periodic_reservations p
-                JOIN reservations r ON r.id_reservation = p.id_reservation
-                WHERE r.id_client = (SELECT id_client FROM subscriptions WHERE id_subscription = v_pay.id_subscription)
-                  AND p.status <> 'ended'
-                ORDER BY p.id_space, p.id_periodic_reservation
-            LOOP
-                PERFORM create_repeats(v_periodic, repeats_until(v_periodic));
-            END LOOP;
-        END IF;
     ELSE
         UPDATE payments SET status = 'failed' WHERE id_payment = p_id_payment;
     END IF;

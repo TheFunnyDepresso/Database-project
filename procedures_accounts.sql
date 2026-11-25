@@ -14,9 +14,6 @@ BEGIN
     INSERT INTO user_accounts (id_client, username, full_name, email, phone_number, password_hash)
     VALUES (v_id_client, p_username, p_full_name, btrim(p_email), p_phone_number, crypt(p_password, gen_salt('bf')))
     RETURNING id_user_account INTO p_id_user_account;
-    UPDATE invitations SET id_recipient_user_account = p_id_user_account
-    WHERE status = 'pending' AND id_recipient_user_account IS NULL
-      AND lower(btrim(invited_email)) = lower(btrim(p_email));
     p_code := new_code();
     INSERT INTO one_time_codes (id_user_account, purpose, code_hash, expires_at)
     VALUES (p_id_user_account, 'email_verification', crypt(p_code, gen_salt('bf')),

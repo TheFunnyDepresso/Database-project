@@ -5,7 +5,6 @@ CREATE TYPE single_reservation_status AS ENUM (
     'unpaid',
     'cancelled',
     'completed',
-    'no_show',
     'expired'
 );
 

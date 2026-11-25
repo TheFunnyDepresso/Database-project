@@ -10,7 +10,9 @@ CREATE TYPE subscription_end_reason AS ENUM (
     'tier_change',
     'client_blocked',
     'unpaid',
-    'client_cancelled'
+    'client_cancelled',
+    'tier_retired',
+    'currency_retired'
 );
 
 CREATE TABLE currencies(

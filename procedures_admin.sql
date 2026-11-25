@@ -542,6 +542,46 @@ BEGIN
     END IF;
 END $$;
 
+CREATE PROCEDURE end_grandfathered_subscriptions(p_token text, p_id_tier bigint, p_id_currency character(3),
+                                                 INOUT p_ended integer DEFAULT NULL)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE
+    v_staff bigint := start_staff_session(p_token);
+    v_sub subscriptions%ROWTYPE;
+BEGIN
+    IF num_nonnulls(p_id_tier, p_id_currency) <> 1 THEN
+        PERFORM raise_rule('grandfathered_kind', 'name either a retired tier or a retired currency');
+    END IF;
+    IF p_id_tier IS NOT NULL THEN
+        PERFORM require_staff_permission(v_staff, 'tier.manage');
+        IF coalesce((SELECT retired_on FROM tiers WHERE id_tier = p_id_tier) > current_date, true) THEN
+            PERFORM raise_rule('grandfathered_kind', format('tier %s is not retired', p_id_tier));
+        END IF;
+    ELSE
+        PERFORM require_staff_permission(v_staff, 'currency.manage');
+        IF coalesce((SELECT retired_on FROM currencies WHERE id_currency = p_id_currency) > current_date, true) THEN
+            PERFORM raise_rule('grandfathered_kind', format('currency %s is not retired', p_id_currency));
+        END IF;
+    END IF;
+    p_ended := 0;
+    FOR v_sub IN
+        SELECT * FROM subscriptions
+        WHERE starts_at <= now() AND ends_at IS NULL
+          AND (id_tier = p_id_tier OR id_currency = p_id_currency)
+        ORDER BY id_client
+    LOOP
+        PERFORM lock_client(v_sub.id_client);
+        UPDATE subscriptions
+        SET ends_at = greatest(now(), coalesce((SELECT max(starts_at) FROM subscription_periods
+                                                WHERE id_subscription = v_sub.id_subscription)
+                                               + v_sub.period_length, now())),
+            end_reason = CASE WHEN p_id_tier IS NOT NULL THEN 'tier_retired'::subscription_end_reason
+                              ELSE 'currency_retired' END
+        WHERE id_subscription = v_sub.id_subscription AND ends_at IS NULL;
+        p_ended := p_ended + 1;
+    END LOOP;
+END $$;
+
 CREATE FUNCTION block_client_now(p_id_staff_member bigint, p_id_client bigint, p_cause text) RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE

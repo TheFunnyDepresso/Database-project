@@ -342,7 +342,7 @@ BEGIN
             v_moves := '{pending>paid,pending>failed}';
         WHEN 'single_reservations' THEN
             v_start := '{confirmed,unpaid}';
-            v_moves := '{confirmed>cancelled,confirmed>completed,confirmed>no_show,unpaid>confirmed,unpaid>cancelled,unpaid>expired}';
+            v_moves := '{confirmed>cancelled,confirmed>completed,unpaid>confirmed,unpaid>cancelled,unpaid>expired}';
         WHEN 'periodic_reservations' THEN
             v_start := '{active}';
             v_moves := '{active>payment_overdue,active>ended,payment_overdue>active,payment_overdue>ended}';
@@ -1037,7 +1037,7 @@ CREATE TRIGGER trg_status_changed_at BEFORE INSERT OR UPDATE ON periodic_reserva
 CREATE FUNCTION trg_repeat_expiry() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
-    IF NEW.status = 'expired' AND OLD.status IS DISTINCT FROM 'expired' AND NOT EXISTS (
+    IF NEW.status = 'expired' AND OLD.status IS DISTINCT FROM 'expired' AND NEW.starts_at > now() AND NOT EXISTS (
         SELECT 1 FROM periodic_reservations
         WHERE id_periodic_reservation = NEW.id_periodic_reservation
           AND (status = 'ended'
@@ -1194,7 +1194,7 @@ CREATE CONSTRAINT TRIGGER single_tokens_paid AFTER INSERT ON token_balance_entri
 CREATE FUNCTION trg_single_finished() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
-    IF NEW.status IN ('completed', 'no_show') AND NEW.status IS DISTINCT FROM OLD.status
+    IF NEW.status = 'completed' AND NEW.status IS DISTINCT FROM OLD.status
        AND NEW.ends_at > now() THEN
         PERFORM raise_rule('single_finished', format('single %s ends at %s, so it isn''t finished yet',
             NEW.id_single_reservation, NEW.ends_at));
@@ -1285,8 +1285,7 @@ LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
     IF EXISTS (SELECT 1 FROM memberships m JOIN user_accounts u ON u.id_user_account = m.id_user_account
                WHERE m.id_company = NEW.id_company AND membership_current(m.id_membership, current_date)
-                 AND (lower(btrim(u.email)) = lower(btrim(NEW.invited_email))
-                      OR u.id_user_account = NEW.id_recipient_user_account)) THEN
+                 AND u.id_user_account = NEW.id_recipient_user_account) THEN
         PERFORM raise_rule('invitation_not_member', 'an existing member of the company can''t be invited');
     END IF;
     RETURN NEW;
@@ -1346,5 +1345,19 @@ END $$;
 
 CREATE CONSTRAINT TRIGGER admin_keeps_permissions AFTER UPDATE OR DELETE ON staff_role_permissions
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION trg_admin_keeps_permissions();
+
+CREATE FUNCTION trg_lead_longer_than_grace() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF (SELECT value FROM settings WHERE code = 'repeat_lead_time')
+       <= (SELECT value FROM settings WHERE code = 'repeat_grace') THEN
+        PERFORM raise_rule('lead_longer_than_grace', 'repeat_lead_time must be longer than repeat_grace');
+    END IF;
+    RETURN NULL;
+END $$;
+
+CREATE CONSTRAINT TRIGGER lead_longer_than_grace AFTER INSERT OR UPDATE ON settings
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+    WHEN (NEW.code IN ('repeat_lead_time', 'repeat_grace')) EXECUTE FUNCTION trg_lead_longer_than_grace();
 
 COMMIT;
