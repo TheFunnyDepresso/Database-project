@@ -1,6 +1,6 @@
 # Permissions
 
-Roles and their permissions are data (`company_roles`, `company_role_permissions`, `staff_roles`, `staff_role_permissions`), so staff can change them with the role procedures in [admin.md](admin.md). Reads that need a permission are in [reads.md](reads.md); any staff member can list roles, permissions, settings and planned changes. A role also has every permission of the role it inherits from. The tables below are what the seed data (step 20) creates.
+Roles and their permissions are data (`company_roles`, `company_role_permissions`, `staff_roles`, `staff_role_permissions`), so staff can change them with the role procedures in [admin.md](admin.md). Reads that need a permission are in [reads.md](reads.md); any staff member can list roles, permissions, settings and planned changes. A role also has every permission of the role it inherits from. The tables below list the permissions and which roles hold them.
 
 ## Company permissions
 

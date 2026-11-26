@@ -49,14 +49,14 @@ In DataGrip, run the file on the `postgres` data source. The `\gset`, `\set` and
 
 | Test | Covers |
 | --- | --- |
-| t14 | Triggers of step 14: periods, payments, booking paths, booking checks, cancellations, status moves |
-| t16 | Rules from the requirements review: token entries, token costs, frozen subscriptions, retired places, code and token lifetimes, group and invitation rules |
+| t14 | Triggers: periods, payments, booking paths, booking checks, cancellations, status moves |
+| t16 | Token entries, token costs, frozen subscriptions, retired places, code and token lifetimes, group and invitation rules |
 | t17 | Settings, subscription period length, sessions, permissions, prices, the cost split, free spaces and door checks |
 | t18 | Dated values: valid values never change, planned ones can be changed or removed |
 | t19 | Account procedures: register, verify, log in, password reset, staff log in |
 | t20 | Companies, billing, requests, bookings, periodic reservations, staff actions, doors, tier changes |
 | t21 | Places, closures with full return, prices, staff, blocking, settings and the first reads |
-| t22 | Review fixes: removed members, future end of a periodic reservation, blocking, balance reads, edit procedures, system admin permissions |
+| t22 | Removed members, future end of a periodic reservation, blocking, balance reads, edit procedures, system admin permissions |
 | t23 | The remaining procedures |
 | t24 | The jobs, invitations of verified accounts, grandfathered subscriptions, settings and run_jobs |
 | t25 | Change history of deletes and of role tables, schema_version |

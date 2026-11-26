@@ -2,8 +2,6 @@
 
 A PostgreSQL 16 database for a coworking business: buildings and spaces, individual and company clients, subscriptions, tokens, single and weekly reservations, access grants, door entries, staff, invoices and scheduled jobs. All business rules live in the database (constraints, triggers and procedures). The backend only calls the procedures and read functions documented in [docs/](docs/README.md). Every function and procedure has a short comment above it saying what it does, and [docs/design.md](docs/design.md) explains why each group exists.
 
-Status: implementation steps 1 to 19 are done. Still to come: step 20 (seed data), step 21 (data dictionary) and step 22 (sample data and performance checks).
-
 ## What you need
 
 - PostgreSQL 16 or later with the contrib extensions `btree_gist` and `pgcrypto` (they ship with every normal PostgreSQL install).
@@ -46,7 +44,7 @@ Warning: `00_rebuild.sql` drops the whole `public` schema, with all its data, an
 
 Run the files in this order. Each file runs in its own transaction, so stop at the first error:
 
-| Step | File | Run as |
+| No. | File | Run as |
 | --- | --- | --- |
 | 1 | 00_rebuild.sql | postgres (superuser) |
 | 2 | settings_tables.sql | coworking_migrator with role coworking_owner |
@@ -116,7 +114,7 @@ Remove-Item Env:PGOPTIONS
 
 1. Make two data sources for the same database: one as `postgres`, one as `coworking_migrator`. On the migrator source, open Options and set the startup script to `SET ROLE coworking_owner;`.
 2. Run `00_rebuild.sql` on the `postgres` source.
-3. Run steps 2 to 20 from the table above, one file at a time and in that order, on the migrator source (right-click the file, then Run).
+3. Run the other files from the table above, one file at a time and in that order, on the migrator source (right-click the file, then Run).
 4. Optionally run `jobs_schedule.sql` on the `postgres` source.
 
 ### Check the build
@@ -129,7 +127,7 @@ CALL run_jobs();   -- billed 0, failed 0, expired 0, repeats 0, ended 0, complet
 
 ## First data
 
-The seed data (roles, permissions, PLN, tiers, the first system admin) comes with step 20. Until then, a first system admin can be created by hand as `coworking_migrator` with role `coworking_owner`. Admin, role and assignment go in one transaction, because the database always needs a system admin:
+The database starts empty, so a first system admin has to be created by hand as `coworking_migrator` with role `coworking_owner`. Admin, role and assignment go in one transaction, because the database always needs a system admin:
 
 ```sql
 BEGIN;
