@@ -1,0 +1,45 @@
+ERROR:  company_permission: user 1 may not use member.invite for company 1
+ERROR:  own_invitation: there is no pending invitation for this user
+ERROR:  company_permission: user 1 may not use member.invite for company 1
+ERROR:  company_permission: user 3 may not use manager.assign for company 1
+ERROR:  company_permission: user 3 may not use manager.assign for company 1
+ERROR:  owner_by_transfer: the owner role is given with transfer_ownership
+ERROR:  company_permission: user 4 may not use group.manage for company 1
+ERROR:  group_member_in_company: a group member is a current member of the group's company
+ERROR:  company_permission: user 4 may not use reservation.book_direct for company 1
+ERROR:  payment_once: payment 1 is already paid
+ERROR:  booking_in_future: a booking starts in the future
+ERROR:  current_member: only a current member of an active company can ask
+ERROR:  company_permission: user 4 may not use request.decide for company 1
+ERROR:  request_pending: request 1 isn't pending
+ERROR:  company_holds_space: the company has no booking of that space for that time
+ERROR:  own_group: a member asks only for a group they belong to
+ERROR:  grant_within_reservation: a grant lies inside the time of its reservation
+ERROR:  company_permission: user 4 may not use access.grant for company 1
+ERROR:  company_permission: user 3 may not use member.remove for company 1
+ERROR:  current_member: only a current member of an active company can ask
+ERROR:  current_member: the new owner is another current member of the company
+ERROR:  company_permission: user 2 may not use member.remove for company 1
+ERROR:  enough_tokens: buy 80 more tokens first
+ERROR:  no_booking_overlap: space 1 is already booked then
+ERROR:  enough_tokens: buy 20 more tokens first
+ERROR:  no_booking_overlap: space 1 is already booked then
+ERROR:  own_reservation: user 2 may not change single 2
+ERROR:  own_reservation: user 2 may not change single 2
+ERROR:  single_open: single 3 is already cancelled
+ERROR:  change_deadline: single 5 can be changed or cancelled until 01:00:00 before it starts
+ERROR:  change_deadline: single 5 can be changed or cancelled until 01:00:00 before it starts
+ERROR:  booking_in_future: a periodic reservation starts today or later
+ERROR:  single_changeable: only a confirmed single that is not a repeat can be changed
+ERROR:  periodic_end_earlier: the periodic reservation already ends on <time>
+ERROR:  periodic_open: the periodic reservation has already ended
+ERROR:  enough_tokens: buy 240 more tokens first to pay the repeats of the next 28 days
+ERROR:  enough_tokens: buy 60 more tokens first
+ERROR:  unpaid_repeat: single 18 isn't an unpaid repeat
+ERROR:  staff_permission: staff member 2 may not use invoice.issue
+ERROR:  staff_permission: staff member 2 may not use reservation.cancel in building 1
+ERROR:  staff_permission: only staff with an entry permission get access tokens
+ERROR:  user_may_enter: no in through space 4
+ERROR:  space_capacity: no in through space 4
+ERROR:  valid_access_token: no out through space 4
+ERROR:  current_subscription: there is no subscription to change

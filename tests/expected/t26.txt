@@ -1,0 +1,14 @@
+ERROR:  company_permission: user 2 may not use member.invite for company 1
+ERROR:  company_permission: user 2 may not use request.decide for company 1
+ERROR:  current_member: only a current member sees the company
+ERROR:  own_reservation: only the client gives access to their reservation
+ERROR:  company_permission: user 2 may not use balance.view for company 1
+ERROR:  company_permission: user 2 may not use subscription.manage for company 1
+ERROR:  staff_permission: staff member 2 may not use staff.manage
+ERROR:  staff_permission: staff member 2 may not look up clients
+ERROR:  staff_permission: staff member 2 may not use reservation.cancel in building 1
+ERROR:  staff_permission: staff member 3 may not use building.manage in building 2
+ERROR:  staff_permission: staff member 3 may not use history.view
+ERROR:  valid_session: the session is unknown, ended or expired
+ERROR:  valid_session: the session is unknown, ended or expired
+ERROR:  valid_session: the session is unknown, ended or expired

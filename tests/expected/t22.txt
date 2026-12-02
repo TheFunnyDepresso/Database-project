@@ -1,0 +1,23 @@
+ERROR:  company_permission: user 3 may not use reservation.book_direct for company 1
+ERROR:  reservation_kept: a reservation keeps its client, booking path and creation time
+ERROR:  user_may_enter: no in through space 4
+ERROR:  staff_permission: staff member 2 may not use invoice.issue
+ERROR:  company_permission: user 5 may not use balance.view for company 2
+ERROR:  company_permission: user 5 may not use balance.view for company 2
+ERROR:  company_permission: user 5 may not use company.manage for company 2
+ERROR:  own_payment_method: a subscription is paid with a payment method of its own client
+ERROR:  staff_permission: staff member 3 may not use layout.manage in building 1
+ERROR:  outline_place: only floors and rooms link to an outline
+ERROR:  change_from_today: changes take effect today or later
+ERROR:  dated_values_frozen: a row of token_prices can change only before it becomes valid; add a new one instead
+ERROR:  planned_only: there is no such planned value
+ERROR:  tier_position: a tier moves to a position between 1 and the number of tiers
+ERROR:  log_in: the old password is wrong
+ERROR:  staff_permission: staff member 3 may not use staff.manage
+ERROR:  role_name_kept: the owner and employee roles keep their names
+ERROR:  role_name_kept: the system admin role keeps its name
+ERROR:  permission_exists: there is no staff permission nope
+ERROR:  no_role_cycle: company role 1 would inherit from itself
+ERROR:  staff_permission: staff member 3 may not use staff_role.manage
+ERROR:  admin_has_every_permission: the system admin role keeps every permission
+ERROR:  admin_has_every_permission: the system admin role keeps permission 28

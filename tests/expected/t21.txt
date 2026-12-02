@@ -1,0 +1,31 @@
+ERROR:  staff_permission: staff member 3 may not use building.create
+ERROR:  whole_hour_time_zone: Mars/Olympus is not a known time zone a whole number of hours from UTC
+ERROR:  staff_permission: staff member 3 may not use building.manage in building 3
+ERROR:  staff_permission: staff member 3 may not use space_type.manage
+ERROR:  space_type_current: space type 2 is retired
+ERROR:  change_from_today: changes take effect today or later
+ERROR:  out_of_order_open: the period ends after it starts
+ERROR:  change_from_today: changes take effect today or later
+ERROR:  place_kind: a place is a building, floor, room or space
+ERROR:  staff_permission: staff member 3 may not use space.manage in building 2
+ERROR:  change_from_today: changes take effect today or later
+ERROR:  staff_permission: staff member 3 may not use tier.manage
+ERROR:  staff_permission: staff member 3 may not use space.price in building 1
+ERROR:  tier_has_prices: tier 4 has no price in PLN
+ERROR:  currency_has_prices: currency USD has no price for tier Professional
+ERROR:  password_length: a password has at least 8 characters
+ERROR:  staff_permission: staff member 3 may not use staff.manage
+ERROR:  staff_permission: staff member 2 may not use staff.pay
+ERROR:  staff_permission: staff member 4 may not use building.manage in building 1
+ERROR:  role_open: the role assignment has already ended
+ERROR:  one_system_admin: no system admin at <time>
+ERROR:  staff_permission: staff member 2 may not use client.block
+ERROR:  valid_session: the session is unknown, ended or expired
+ERROR:  company_permission: user 3 may not use reservation.book_direct for company 1
+ERROR:  client_blockable: client 2 is already blocked or unknown
+ERROR:  owners_blocked: staff reassign the owner only when every owner is blocked
+ERROR:  client_blocked: client 2 isn't blocked
+ERROR:  setting_exists: there is no setting nope
+ERROR:  new row for relation "settings" violates check constraint "settings_value_check"
+ERROR:  staff_permission: staff member 3 may not use settings.manage
+ERROR:  current_member: only a current member sees the company

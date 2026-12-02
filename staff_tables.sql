@@ -46,6 +46,7 @@ CREATE TABLE staff_payments (
     id_staff_payment bigint generated always as identity,
     id_staff_member bigint not null,
     amount numeric(12,2) not null check (amount > 0),
+    id_currency character(3) not null,
     paid_on date not null,
     account_number bytea not null,
     PRIMARY KEY (id_staff_payment),

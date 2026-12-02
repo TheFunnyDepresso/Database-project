@@ -71,7 +71,6 @@ CREATE TABLE spaces (
     FOREIGN KEY (id_space_type) REFERENCES space_types(id_space_type) ON DELETE RESTRICT
 );
 
-
 CREATE TABLE opening_hours (
     id_opening_hour bigint generated always as identity,
     id_building bigint not null,
@@ -115,4 +114,4 @@ CREATE TABLE out_of_order_periods (
     FOREIGN KEY (id_space) REFERENCES spaces(id_space) ON DELETE RESTRICT
 );
 
-COMMIT;
+COMMIT;

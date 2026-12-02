@@ -1,0 +1,10 @@
+ERROR:  dated_values_frozen: a row of space_token_costs can change only before it becomes valid; add a new one instead
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  dated_values_frozen: a row of space_token_costs can change only before it becomes valid; add a new one instead
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  dated_values_frozen: a row of tier_allowances can change only before it becomes valid; add a new one instead
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  dated_values_frozen: a row of opening_hours can change only before it becomes valid; add a new one instead
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  dated_values_frozen: a row of opening_hours can change only before it becomes valid; add a new one instead
+ERROR:  current transaction is aborted, commands ignored until end of transaction block

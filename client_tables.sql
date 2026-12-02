@@ -59,6 +59,8 @@ CREATE TABLE companies (
     id_client bigint not null unique,
     name varchar(150) not null unique check (btrim(name) <> ''),
     billing_data text not null check (btrim(billing_data) <> ''),
+    email varchar(254) not null check (btrim(email) ~ '^[^[:space:]@]+@[^[:space:]@]+$'),
+    phone_number varchar(20) check (phone_number ~ '^\+?[0-9][0-9 ]*$'),
     status company_status not null default 'active',
     PRIMARY KEY (id_company),
     FOREIGN KEY (id_client) REFERENCES clients(id_client) ON DELETE RESTRICT
@@ -84,7 +86,8 @@ CREATE TABLE company_role_permissions(
     id_company_permission bigint not null,
     PRIMARY KEY (id_company_role, id_company_permission),
     FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role) ON DELETE RESTRICT,
-    FOREIGN KEY (id_company_permission) REFERENCES company_permissions(id_company_permission) ON DELETE RESTRICT
+    FOREIGN KEY (id_company_permission)
+        REFERENCES company_permissions(id_company_permission) ON DELETE RESTRICT
 );
 
 CREATE TABLE memberships(
@@ -97,7 +100,8 @@ CREATE TABLE memberships(
     PRIMARY KEY (id_membership),
     CONSTRAINT chk_membership_order CHECK (removed_on >= joined_on),
     CONSTRAINT chk_membership_removed_by CHECK (removed_on IS NOT NULL OR id_removed_by_user_account IS NULL),
-    CONSTRAINT excl_membership_period EXCLUDE USING gist (id_user_account WITH =, id_company WITH =, daterange(joined_on, removed_on, '[)') WITH &&),
+    CONSTRAINT excl_membership_period EXCLUDE USING gist (id_user_account WITH =, id_company WITH =,
+        daterange(joined_on, removed_on, '[)') WITH &&),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT,
     FOREIGN KEY (id_company) REFERENCES companies(id_company) ON DELETE RESTRICT,
     FOREIGN KEY (id_removed_by_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
@@ -112,7 +116,8 @@ CREATE TABLE membership_roles(
     effective_at timestamptz not null default now(),
     PRIMARY KEY (id_membership_role),
     UNIQUE (id_membership, effective_at),
-    CONSTRAINT chk_membership_role_made_by_one CHECK (num_nonnulls(id_made_by_user_account, id_made_by_staff_member) = 1),
+    CONSTRAINT chk_membership_role_made_by_one CHECK (num_nonnulls(id_made_by_user_account,
+        id_made_by_staff_member) = 1),
     FOREIGN KEY (id_membership) REFERENCES memberships(id_membership) ON DELETE RESTRICT,
     FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role) ON DELETE RESTRICT,
     FOREIGN KEY (id_made_by_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
@@ -157,24 +162,11 @@ CREATE TABLE change_history_entries(
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
 );
 
-CREATE TABLE block_notices(
-    id_block_notice bigint generated always as identity,
-    id_user_account bigint not null,
-    id_staff_member bigint not null,
-    reason varchar(255) not null check (btrim(reason) <> ''),
-    sent_on date not null,
-    block_date date not null,
-    PRIMARY KEY (id_block_notice),
-    CONSTRAINT chk_block_notice_order CHECK (sent_on <= block_date),
-    FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
-);
-
 CREATE TABLE invitations(
     id_invitation bigint generated always as identity,
     id_company bigint not null,
     id_sender_user_account bigint not null,
-    id_recipient_user_account bigint,
-    invited_email varchar(254) not null check (btrim(invited_email) ~ '^[^[:space:]@]+@[^[:space:]@]+$'),
+    id_recipient_user_account bigint not null,
     id_company_role bigint not null,
     status invitation_status not null default 'pending',
     sent_at timestamptz not null default now(),
@@ -182,7 +174,6 @@ CREATE TABLE invitations(
     PRIMARY KEY (id_invitation),
     CONSTRAINT chk_invitation_order CHECK (answered_at >= sent_at),
     CONSTRAINT chk_invitation_answered CHECK ((status = 'pending') = (answered_at IS NULL)),
-    CONSTRAINT chk_invitation_recipient CHECK (status <> 'accepted' OR id_recipient_user_account IS NOT NULL),
     FOREIGN KEY (id_company) REFERENCES companies(id_company) ON DELETE RESTRICT,
     FOREIGN KEY (id_company_role) REFERENCES company_roles(id_company_role) ON DELETE RESTRICT,
     FOREIGN KEY (id_sender_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT,
@@ -197,12 +188,15 @@ CREATE TABLE one_time_codes(
     sent_at timestamptz not null default now(),
     expires_at timestamptz not null,
     used_at timestamptz,
+    failed_attempts integer not null default 0 check (failed_attempts BETWEEN 0 AND 5),
     PRIMARY KEY (id_one_time_code),
-    CONSTRAINT chk_one_time_code_order CHECK (expires_at > sent_at AND used_at >= sent_at AND used_at <= expires_at),
+    CONSTRAINT chk_one_time_code_order CHECK (expires_at > sent_at AND used_at >= sent_at
+        AND used_at <= expires_at),
     FOREIGN KEY (id_user_account) REFERENCES user_accounts(id_user_account) ON DELETE RESTRICT
 );
 
 CREATE UNIQUE INDEX uq_user_account_email ON user_accounts (lower(btrim(email)));
-CREATE UNIQUE INDEX uq_invitation_pending ON invitations (id_company, lower(btrim(invited_email))) WHERE status = 'pending';
+CREATE UNIQUE INDEX uq_invitation_pending ON invitations (id_company,
+    id_recipient_user_account) WHERE status = 'pending';
 
 COMMIT;

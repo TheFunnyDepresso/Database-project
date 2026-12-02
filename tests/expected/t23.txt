@@ -1,0 +1,4 @@
+ERROR:  time_zone_frozen: building 2 has active or future reservations
+ERROR:  log_in: the old password is wrong
+ERROR:  valid_session: the session is unknown, ended or expired
+ERROR:  change_from_today: changes take effect today or later

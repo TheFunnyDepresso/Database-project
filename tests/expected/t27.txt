@@ -1,0 +1,14 @@
+ERROR:  permission denied for table user_accounts
+ERROR:  permission denied for table settings
+ERROR:  permission denied for table clients
+ERROR:  permission denied for table schema_versions
+ERROR:  permission denied for function setting
+ERROR:  permission denied for function raise_rule
+ERROR:  permission denied for function gen_random_bytes
+ERROR:  permission denied for schema public at character 14
+ERROR:  permission denied to create temporary tables in database "postgres" at character 19
+ERROR:  permission denied to set role "coworking_owner"
+ERROR:  permission denied for schema public at character 14
+ERROR:  relation "settings" does not exist at character 22
+ERROR:  grants_check: PUBLIC can run stray(); coworking_backend can run stray(), which isn't part of the API; routine stray() doesn't fix search_path to pg_catalog, public, pg_temp; routine stray() isn't owned by coworking_owner
+ERROR:  grants_check: coworking_backend has a superuser or administration attribute
